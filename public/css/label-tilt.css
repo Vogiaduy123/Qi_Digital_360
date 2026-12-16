@@ -1,0 +1,107 @@
+/* Tilted hover labels (public/js/label-tilt.js). Colors match each hotspot type's existing look. */
+
+/* The hotspot element is 0x0 so Marzipano's -50% centering keeps the anchor point exact. */
+.hs-label {
+  position: relative;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.hs-label-inner {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 24px;
+  color: #fff;
+  font: 600 13px/1.2 Inter, system-ui, sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+  cursor: pointer;
+  transform-origin: left center;
+  transform: translateY(-50%) scaleX(0);
+  opacity: 0;
+  /* closing: reverse, no bounce */
+  transition: transform 200ms ease-in, opacity 200ms ease-in;
+}
+
+.hs-label-text {
+  display: inline-block;
+  opacity: 0;
+  transform: translateX(-6px);
+  transition: opacity 150ms ease-in, transform 150ms ease-in;
+}
+
+/* opening: bounce out, text fades in from 160ms */
+.hs-label.open .hs-label-inner {
+  transform: translateY(-50%) scaleX(1);
+  opacity: 1;
+  transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 160ms ease-out;
+}
+
+.hs-label.open .hs-label-text {
+  opacity: 1;
+  transform: translateX(0);
+  transition: opacity 160ms ease-out 160ms, transform 160ms ease-out 160ms;
+}
+
+/* Icon nudge: Marzipano owns the anchor's own transform, so scale its children. */
+.hs-anchor-active > * {
+  transform: scale(1.08);
+  transition: transform 180ms ease-out;
+}
+
+/* ---- Themes (existing colors) ---- */
+.hs-theme-media .hs-label-inner { background: rgba(15, 23, 42, 0.92); }
+
+.hs-theme-note .hs-label-inner { background: rgba(103, 115, 131, 0.85); }
+
+.hs-theme-mail .hs-label-inner {
+  background: linear-gradient(135deg, #2f7ed6 0%, #1f5da1 100%);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+}
+
+.hs-theme-sensor .hs-label-inner {
+  display: block;
+  width: 240px;
+  padding: 12px;
+  border-radius: 10px;
+  white-space: normal;
+  font-size: 12px;
+  font-weight: 400;
+  background: rgba(0, 0, 0, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+
+.hs-theme-sensor .hs-label-inner:has(.grafana-tooltip) { width: 480px; }
+
+/* Borrowed sensor tooltip: show it inline inside the label instead of as the old popup. */
+.hs-label .hs-borrowed {
+  display: block !important;
+  position: static !important;
+  transform: none !important;
+  width: auto !important;
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  pointer-events: auto !important;
+}
+
+/* ---- Reduced motion: flat label, fade only ---- */
+.hs-label.hs-flat .hs-label-inner,
+.hs-label.hs-flat .hs-label-text {
+  transform: translateY(-50%);
+  transition: opacity 150ms linear;
+}
+
+.hs-label.hs-flat .hs-label-text { transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hs-anchor-active > * { transform: none; }
+}

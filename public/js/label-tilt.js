@@ -37,9 +37,135 @@
     return `rotateX(${r.tilt}deg) rotateZ(${r.rotate}deg)`;
   }
 
+  // ---------------------------------------------------------------- DOM (browser only)
+  const RADIUS = 450;       // ≈ 1:1 label size at the default 75° fov (measured)
+  const CLOSE_DELAY = 120;  // ms grace to move the pointer from icon onto the label
+  const DESTROY_DELAY = 220;
+  const D2R = Math.PI / 180;
+
+  const reducedMotion = () =>
+    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isTouch = () =>
+    typeof matchMedia === 'function' && matchMedia('(hover: none)').matches;
+
+  /**
+   * Attach a tilted hover label to a hotspot icon.
+   * opts.container   Marzipano HotspotContainer of the scene
+   * opts.anchorEl    the icon element (already a hotspot)
+   * opts.getData()   -> { yaw, pitch, labelTilt, labelRotate } (degrees, stored convention)
+   * opts.theme       'media' | 'note' | 'sensor' | 'mail'
+   * opts.text        label text, or
+   * opts.borrowEl    an element moved into the label while open and returned on close
+   * opts.offset      px from the anchor point to the label's left edge (default 28)
+   * opts.isOpenBlocked() -> true to skip opening (e.g. a note already showing its panel)
+   */
+  function attach(opts) {
+    const { container, anchorEl } = opts;
+    let hotspot = null;
+    let labelEl = null;
+    let borrowHome = null;
+    let opened = false;
+    let closeTimer = 0;
+
+    function build() {
+      const el = document.createElement('div');
+      el.className = 'hs-label hs-theme-' + (opts.theme || 'media');
+      const inner = document.createElement('div');
+      inner.className = 'hs-label-inner';
+      inner.style.left = (opts.offset != null ? opts.offset : 28) + 'px';
+      if (opts.borrowEl) {
+        borrowHome = { parent: opts.borrowEl.parentNode, next: opts.borrowEl.nextSibling };
+        opts.borrowEl.classList.add('hs-borrowed');
+        inner.appendChild(opts.borrowEl);
+      } else {
+        const text = document.createElement('span');
+        text.className = 'hs-label-text';
+        text.textContent = opts.text || '';
+        inner.appendChild(text);
+      }
+      inner.addEventListener('mouseenter', () => clearTimeout(closeTimer));
+      inner.addEventListener('mouseleave', scheduleClose);
+      inner.addEventListener('click', e => { e.stopPropagation(); anchorEl.click(); });
+      el.appendChild(inner);
+      return el;
+    }
+
+    function open() {
+      clearTimeout(closeTimer);
+      if (opened || (opts.isOpenBlocked && opts.isOpenBlocked())) return;
+      opened = true;
+      const d = opts.getData();
+      const r = resolve(d);
+      labelEl = build();
+      const pos = { yaw: Number(d.yaw) * D2R, pitch: -Number(d.pitch) * D2R };
+      const flat = reducedMotion();
+      if (flat) labelEl.classList.add('hs-flat');
+      hotspot = container.createHotspot(labelEl, pos,
+        flat ? {} : { perspective: { radius: RADIUS, extraTransforms: extraTransforms(r) } });
+      anchorEl.classList.add('hs-anchor-active');
+      void labelEl.offsetWidth; // commit the closed state so the transition runs
+      labelEl.classList.add('open');
+    }
+
+    function close() {
+      clearTimeout(closeTimer);
+      if (!opened) return;
+      opened = false;
+      anchorEl.classList.remove('hs-anchor-active');
+      const el = labelEl;
+      const hs = hotspot;
+      labelEl = null;
+      hotspot = null;
+      el.classList.remove('open');
+      setTimeout(() => {
+        if (opts.borrowEl && borrowHome && el.contains(opts.borrowEl)) {
+          opts.borrowEl.classList.remove('hs-borrowed');
+          borrowHome.parent.insertBefore(opts.borrowEl, borrowHome.next);
+        }
+        try { container.destroyHotspot(hs); } catch (e) { /* scene already cleared */ }
+      }, reducedMotion() ? 0 : DESTROY_DELAY);
+    }
+
+    function scheduleClose() {
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(close, CLOSE_DELAY);
+    }
+
+    // Touch: first tap opens the label, second tap runs the hotspot's own action.
+    function onTouchClick(e) {
+      if (!isTouch() || opened) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      open();
+    }
+    function onDocTouch(e) {
+      if (!opened) return;
+      if (anchorEl.contains(e.target) || (labelEl && labelEl.contains(e.target))) return;
+      close();
+    }
+
+    anchorEl.addEventListener('mouseenter', open);
+    anchorEl.addEventListener('mouseleave', scheduleClose);
+    anchorEl.addEventListener('click', onTouchClick, true);
+    document.addEventListener('touchstart', onDocTouch, { passive: true });
+
+    return {
+      open,
+      close,
+      isOpen: () => opened,
+      destroy() {
+        close();
+        anchorEl.removeEventListener('mouseenter', open);
+        anchorEl.removeEventListener('mouseleave', scheduleClose);
+        anchorEl.removeEventListener('click', onTouchClick, true);
+        document.removeEventListener('touchstart', onDocTouch);
+      }
+    };
+  }
+
   const api = {
-    CEILING_PITCH, AUTO_TILT, MAX_TILT, MAX_ROTATE,
-    autoTilt, surfaceName, resolve, extraTransforms, clamp
+    CEILING_PITCH, AUTO_TILT, MAX_TILT, MAX_ROTATE, RADIUS,
+    autoTilt, surfaceName, resolve, extraTransforms, clamp, attach
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
