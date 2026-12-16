@@ -94,6 +94,7 @@ import { initIotQuickList, renderIotQuickList } from './features/iot-quicklist.j
 import { initMailFeature, resolveMailPointToPanorama, createPanoramaMailHotspot, clearFixedMailHotspots, closeMailComposer } from './features/mail.js';
 import { initAutoTour } from './features/autotour.js';
 import { initCompass } from './features/compass.js';
+import { attachMediaLabel, youtubePerspective } from './features/hotspot-labels.js';
 import { initMediaOverlay, createMediaHotspotOverlay, hideMediaOverlay, showMediaOverlay, MEDIA_ICONS, createMediaHotspotElement, resetActiveNoteHotspot, create3DHighlightElement } from './features/media-overlay.js';
 
 /* ===== HELPERS ===== */
@@ -794,10 +795,12 @@ function addHotspots(roomId) {
       createMediaHotspotOverlay(media, container, degToRad(media.yaw), degToRad(-media.pitch));
     });
 
+    const isYoutubeFrame = el.classList.contains('youtube-hotspot');
     container.createHotspot(el, {
       yaw: degToRad(media.yaw),
       pitch: degToRad(-media.pitch)
-    });
+    }, isYoutubeFrame ? youtubePerspective(media) : undefined);
+    if (!isYoutubeFrame) attachMediaLabel(container, el, media);
   });
 
   mailHotspots.forEach((mailPoint, index) => {

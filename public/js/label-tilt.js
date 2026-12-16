@@ -57,6 +57,7 @@
    * opts.text        label text, or
    * opts.borrowEl    an element moved into the label while open and returned on close
    * opts.offset      px from the anchor point to the label's left edge (default 28)
+   * opts.clickTarget element whose click runs the hotspot action (default anchorEl)
    * opts.isOpenBlocked() -> true to skip opening (e.g. a note already showing its panel)
    */
   function attach(opts) {
@@ -85,7 +86,7 @@
       }
       inner.addEventListener('mouseenter', () => clearTimeout(closeTimer));
       inner.addEventListener('mouseleave', scheduleClose);
-      inner.addEventListener('click', e => { e.stopPropagation(); anchorEl.click(); });
+      inner.addEventListener('click', e => { e.stopPropagation(); (opts.clickTarget || anchorEl).click(); });
       el.appendChild(inner);
       return el;
     }
@@ -126,6 +127,13 @@
       }, reducedMotion() ? 0 : DESTROY_DELAY);
     }
 
+    // Once the hotspot's own action runs (panel, modal, overlay), the label has done its job.
+    // Capture phase (some hotspot handlers stop propagation), registered after onTouchClick,
+    // so a touch first tap, which onTouchClick stops, never reaches here.
+    function onAfterClick() {
+      close();
+    }
+
     function scheduleClose() {
       clearTimeout(closeTimer);
       closeTimer = setTimeout(close, CLOSE_DELAY);
@@ -144,9 +152,11 @@
       close();
     }
 
+    anchorEl.classList.add('hs-labeled');
     anchorEl.addEventListener('mouseenter', open);
     anchorEl.addEventListener('mouseleave', scheduleClose);
     anchorEl.addEventListener('click', onTouchClick, true);
+    anchorEl.addEventListener('click', onAfterClick, true);
     document.addEventListener('touchstart', onDocTouch, { passive: true });
 
     return {
@@ -155,9 +165,11 @@
       isOpen: () => opened,
       destroy() {
         close();
+        anchorEl.classList.remove('hs-labeled');
         anchorEl.removeEventListener('mouseenter', open);
         anchorEl.removeEventListener('mouseleave', scheduleClose);
         anchorEl.removeEventListener('click', onTouchClick, true);
+        anchorEl.removeEventListener('click', onAfterClick, true);
         document.removeEventListener('touchstart', onDocTouch);
       }
     };

@@ -1,4 +1,5 @@
 import { degToRad, radToDeg, parseJsonResponse } from '../core/utils.js';
+import { attachMailLabel } from './hotspot-labels.js';
 
 let env = {
   getCurrentRoomId: () => null,
@@ -511,6 +512,7 @@ export function createPanoramaMailHotspot(container, index, mailPoint) {
     yaw: degToRad(Number(mailPoint.yaw)),
     pitch: degToRad(-Number(mailPoint.pitch))
   });
+  attachMailLabel(container, el, mailPoint);
 }
 
 function screenToMailCoordinates(clientX, clientY) {

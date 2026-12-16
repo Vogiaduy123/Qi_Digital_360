@@ -1,5 +1,6 @@
 import { fetchSensors } from '../core/api.js';
 import { degToRad } from '../core/utils.js';
+import { attachSensorLabel } from './hotspot-labels.js';
 
 let env = {
   getCurrentRoomId: () => null,
@@ -832,5 +833,6 @@ export function addSensorHotspots(roomId) {
       yaw: degToRad(yaw),
       pitch: degToRad(-pitch)
     });
+    attachSensorLabel(container, el, sensor, yaw, pitch);
   });
 }

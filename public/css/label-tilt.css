@@ -105,3 +105,24 @@
 @media (prefers-reduced-motion: reduce) {
   .hs-anchor-active > * { transform: none; }
 }
+
+/* ---- When a tilt label is attached, it replaces the old flat hover effects ---- */
+.desktop.no-touch .hs-labeled:not(.visible) .info-hotspot-header:hover {
+  width: 40px;
+  background-color: transparent;
+}
+
+.desktop.no-touch .media-doc-hotspot.hs-labeled:not(.visible) .info-hotspot-header:hover {
+  width: auto;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.desktop.no-touch .hs-labeled:not(.visible) .info-hotspot-header:hover .info-hotspot-title-wrapper {
+  width: 0;
+  padding: 0;
+}
+
+.sensor-hotspot.hs-labeled:hover .sensor-hotspot-tooltip {
+  display: none;
+}
