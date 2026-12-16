@@ -42,7 +42,9 @@ CREATE TABLE IF NOT EXISTS media_hotspots (
     description TEXT,
     media_url TEXT,
     media_type TEXT NOT NULL, -- note, image, pdf, video, 3d, gallery, youtube, web
-    highlight_polygon JSONB -- Cấu trúc mảng [[yaw, pitch], ...] cho 3D highlight
+    highlight_polygon JSONB, -- Cấu trúc mảng [[yaw, pitch], ...] cho 3D highlight
+    label_tilt DOUBLE PRECISION, -- độ (rotateX), NULL = tự động theo pitch
+    label_rotate DOUBLE PRECISION -- độ (rotateZ), NULL = 0
 );
 
 -- 5. Bảng mail_hotspots (Hotspot kéo thả để gửi email phản hồi)
@@ -57,7 +59,9 @@ CREATE TABLE IF NOT EXISTS mail_hotspots (
     recipient TEXT,
     subject TEXT,
     body TEXT,
-    updated_at TIMESTAMPTZ DEFAULT now()
+    updated_at TIMESTAMPTZ DEFAULT now(),
+    label_tilt DOUBLE PRECISION, -- độ (rotateX), NULL = tự động theo pitch
+    label_rotate DOUBLE PRECISION -- độ (rotateZ), NULL = 0
 );
 
 -- 6. Bảng sensors (Thiết bị IoT và Camera WebRTC)
@@ -70,7 +74,9 @@ CREATE TABLE IF NOT EXISTS sensors (
     pitch DOUBLE PRECISION NOT NULL,
     data JSONB, -- Lưu trữ dữ liệu cảm biến (nhiệt độ, độ ẩm...) hoặc config camera
     last_update TIMESTAMPTZ,
-    color TEXT
+    color TEXT,
+    label_tilt DOUBLE PRECISION, -- độ (rotateX), NULL = tự động theo pitch
+    label_rotate DOUBLE PRECISION -- độ (rotateZ), NULL = 0
 );
 
 -- 7. Bảng minimaps (Bản đồ thu nhỏ cho các tầng, có liên kết phân khu)
