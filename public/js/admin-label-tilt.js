@@ -6,6 +6,7 @@
 
   const LT = root.LabelTilt;
   const VIEWER_VFOV_DEG = 75; // DEFAULT_FOV_DEG in src/core/viewer.js
+  const GLIDE_MS = 350;
   const num = v => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
 
   function slider(key, label, max) {
@@ -24,14 +25,18 @@
    * opts.getPitch()   current hotspot pitch (degrees, stored convention)
    * opts.getPreview() -> { viewer, yaw, pitch, text, theme, offset } or null.
    *                   viewer is the AdminViewer showing the room; the label preview is drawn there
-   *                   while the form's modal is open.
+   *                   while the form's modal is open. "👁 Xem trên ảnh" hides the dialog to show it.
    */
   function mount(opts) {
     const form = opts.form;
     const block = document.createElement('div');
     block.className = 'form-group lt-block';
     block.innerHTML = `
-      <label>🏷️ Nghiêng nhãn:</label>
+      <div class="lt-head">
+        <label>🏷️ Nghiêng nhãn:</label>
+        <button type="button" class="lt-peek-btn" data-lt="peek" disabled
+          title="Ẩn hộp thoại để xem nhãn trên ảnh 360">👁 Xem trên ảnh</button>
+      </div>
       <select data-lt="mode">
         <option value="auto">Tự động (theo trần / tường / sàn)</option>
         <option value="custom">Tùy chỉnh</option>
@@ -48,6 +53,7 @@
     const mode = $('mode');
     const custom = $('custom');
     const hint = $('hint');
+    const peekBtn = $('peek');
     const modal = form.closest('[id$="Modal"]') || form;
     let preview = null;
     let previewContainer = null;
@@ -72,7 +78,10 @@
     function renderPreview() {
       const p = modal.classList.contains('active') && opts.getPreview ? opts.getPreview() : null;
       const container = p && p.viewer && p.viewer.getHotspotContainer && p.viewer.getHotspotContainer();
-      if (!container || !Number.isFinite(Number(p.yaw)) || !Number.isFinite(Number(p.pitch))) {
+      const ok = !!container && Number.isFinite(Number(p.yaw)) && Number.isFinite(Number(p.pitch));
+      peekBtn.disabled = !ok;
+      if (!ok) {
+        peek(false);
         stopPreview();
         return;
       }
@@ -125,24 +134,49 @@
     });
     syncPair('tilt');
     syncPair('rotate');
-    // Peek: while the pointer or focus is in this block, the rest of the dialog and the backdrop
-    // turn invisible (visibility only, so nothing moves under the pointer) and the view turns
-    // to put the hotspot near the middle of the panorama, in the half the block leaves free.
+    // Peek (toggle button): the rest of the dialog and the backdrop turn invisible (visibility
+    // only, so the block does not move) and the view glides to put the hotspot near the middle
+    // of the panorama. Turning it off glides back to where the admin was looking.
     let peeking = false;
+    let saved = null; // { viewer, yaw, pitch, hfov } before the peek
     function peek(on) {
       if (on === peeking) return;
       peeking = on;
       modal.classList.toggle('lt-peek', on);
       document.body.classList.toggle('lt-peeking', on); // hides the editor's flat tooltips
-      if (on) aimAtHotspot();
+      peekBtn.classList.toggle('is-on', on);
+      peekBtn.textContent = on ? '✓ Xong' : '👁 Xem trên ảnh';
+      if (on) {
+        document.addEventListener('keydown', onEsc, true);
+        const p = opts.getPreview && opts.getPreview();
+        const v = p && p.viewer;
+        if (!v) return;
+        saved = { viewer: v, yaw: v.getYaw(), pitch: v.getPitch(), hfov: v.getHfov() };
+        const target = aimTarget(v, p);
+        if (target) glide(v, target);
+      } else {
+        document.removeEventListener('keydown', onEsc, true);
+        const s0 = saved;
+        saved = null;
+        const p = opts.getPreview && opts.getPreview();
+        if (s0 && p && p.viewer === s0.viewer) glide(s0.viewer, s0);
+      }
     }
-    function aimAtHotspot() {
-      const p = opts.getPreview && opts.getPreview();
-      const v = p && p.viewer;
-      if (!v || !Number.isFinite(Number(p.yaw)) || !Number.isFinite(Number(p.pitch))) return;
+    function onEsc(e) {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      e.preventDefault();
+      peek(false);
+    }
+    peekBtn.addEventListener('click', () => peek(!peeking));
+
+    // Where the view should be so the hotspot sits in the free half of the panorama, at the
+    // tour's default zoom. Found by setting the view, then put back before anything paints.
+    function aimTarget(v, p) {
+      if (!Number.isFinite(Number(p.yaw)) || !Number.isFinite(Number(p.pitch))) return null;
+      const from = { yaw: v.getYaw(), pitch: v.getPitch(), hfov: v.getHfov() };
       const box = v.getContainer().getBoundingClientRect();
       const blk = block.getBoundingClientRect();
-      // Same zoom as the tour's default (vertical 75°), so the label shows at its real size.
       const AV = root.AdminViewer;
       if (AV && AV.math) v.setHfov(AV.math.vfovToHfov(VIEWER_VFOV_DEG * Math.PI / 180, box.width, box.height));
       const f = (box.height / 2) / Math.tan((VIEWER_VFOV_DEG * Math.PI / 180) / 2);
@@ -157,11 +191,33 @@
         v.setYaw(v.getYaw() - deg(Math.atan((tx - s.x) / f)));
         v.setPitch(v.getPitch() + deg(Math.atan((ty - s.y) / f)));
       }
+      const target = { yaw: v.getYaw(), pitch: v.getPitch(), hfov: v.getHfov() };
+      v.setHfov(from.hfov);
+      v.setYaw(from.yaw);
+      v.setPitch(from.pitch);
+      return target;
     }
-    block.addEventListener('pointerenter', () => peek(true));
-    block.addEventListener('pointerleave', () => { if (!block.contains(document.activeElement)) peek(false); });
-    block.addEventListener('focusin', () => peek(true));
-    block.addEventListener('focusout', e => { if (!block.contains(e.relatedTarget) && !block.matches(':hover')) peek(false); });
+
+    let glideRaf = 0;
+    function glide(v, to) {
+      cancelAnimationFrame(glideRaf);
+      const from = { yaw: v.getYaw(), pitch: v.getPitch(), hfov: v.getHfov() };
+      const dYaw = ((to.yaw - from.yaw + 540) % 360) - 180; // shortest way round
+      const apply = e => {
+        v.setHfov(from.hfov + (to.hfov - from.hfov) * e);
+        v.setYaw(from.yaw + dYaw * e);
+        v.setPitch(from.pitch + (to.pitch - from.pitch) * e);
+      };
+      const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduced) { apply(1); return; }
+      const t0 = performance.now();
+      const step = now => {
+        const k = Math.min(1, (now - t0) / GLIDE_MS);
+        apply(1 - Math.pow(1 - k, 3)); // ease-out
+        if (k < 1) glideRaf = requestAnimationFrame(step);
+      };
+      glideRaf = requestAnimationFrame(step);
+    }
 
     // Title and typed coordinates feed the preview and the surface hint.
     form.addEventListener('input', e => { if (!block.contains(e.target)) refresh(); });

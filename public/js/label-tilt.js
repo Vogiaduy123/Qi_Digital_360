@@ -178,34 +178,39 @@
   /**
    * A label that stays open, for the admin form preview. Same DOM and themes as attach().
    * d: { yaw, pitch, labelTilt, labelRotate, text, theme, offset }
-   * Returns { update(d), destroy() }; update re-creates the hotspot with the new tilt.
+   * Returns { update(d), destroy() }; update changes the hotspot in place, so dragging a
+   * slider does not make the label flicker.
    */
   function preview(container, d) {
-    let hotspot = null;
-    function show(data) {
-      const el = document.createElement('div');
+    const el = document.createElement('div');
+    const inner = document.createElement('div');
+    inner.className = 'hs-label-inner';
+    const text = document.createElement('span');
+    text.className = 'hs-label-text';
+    inner.appendChild(text);
+    el.appendChild(inner);
+    const pos = data => ({ yaw: Number(data.yaw) * D2R, pitch: -Number(data.pitch) * D2R });
+    const persp = data => ({ radius: RADIUS, extraTransforms: extraTransforms(resolve(data)) });
+    function paint(data) {
       el.className = 'hs-label hs-preview open hs-theme-' + (data.theme || 'media');
-      const inner = document.createElement('div');
-      inner.className = 'hs-label-inner';
       inner.style.left = (data.offset != null ? data.offset : 28) + 'px';
-      const text = document.createElement('span');
-      text.className = 'hs-label-text';
       text.textContent = data.text || '';
-      inner.appendChild(text);
-      el.appendChild(inner);
-      const pos = { yaw: Number(data.yaw) * D2R, pitch: -Number(data.pitch) * D2R };
-      hotspot = container.createHotspot(el, pos,
-        { perspective: { radius: RADIUS, extraTransforms: extraTransforms(resolve(data)) } });
     }
-    function clear() {
-      if (!hotspot) return;
-      try { container.destroyHotspot(hotspot); } catch (e) { /* scene already cleared */ }
-      hotspot = null;
-    }
-    show(d);
+    paint(d);
+    let hotspot = container.createHotspot(el, pos(d), { perspective: persp(d) });
     return {
-      update(next) { d = Object.assign({}, d, next); clear(); show(d); },
-      destroy: clear
+      update(next) {
+        if (!hotspot) return;
+        d = Object.assign({}, d, next);
+        paint(d);
+        hotspot.setPosition(pos(d));
+        hotspot.setPerspective(persp(d));
+      },
+      destroy() {
+        if (!hotspot) return;
+        try { container.destroyHotspot(hotspot); } catch (e) { /* scene already cleared */ }
+        hotspot = null;
+      }
     };
   }
 

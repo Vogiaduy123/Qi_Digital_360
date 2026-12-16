@@ -1432,3 +1432,28 @@ body {
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
 }
 body.lt-peeking .admin-viewer-hotspots .pnlm-hotspot-base > span { visibility: hidden; }
+
+.lt-block .lt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.lt-block .lt-head label { margin: 0; }
+.lt-peek-btn {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid rgba(2, 132, 199, 0.35);
+  border-radius: 999px;
+  background: rgba(2, 132, 199, 0.08);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.lt-peek-btn:hover:not(:disabled):not(.is-on) { background: rgba(2, 132, 199, 0.16); }
+.lt-peek-btn.is-on,
+.lt-peek-btn.is-on:hover { background: var(--accent); color: #ffffff; border-color: var(--accent); }
+.lt-peek-btn:disabled { opacity: 0.45; cursor: not-allowed; }
