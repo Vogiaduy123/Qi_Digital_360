@@ -15,7 +15,7 @@ export function attachMediaLabel(container, el, media) {
     theme: isNote ? 'note' : 'media',
     text: media.title || (el.getAttribute('aria-label') || ''),
     offset: 28,
-    getData: () => ({ yaw: media.yaw, pitch: media.pitch, labelTilt: media.labelTilt, labelRotate: media.labelRotate }),
+    getData: () => ({ yaw: media.yaw, pitch: media.pitch, labelTilt: media.labelTilt, labelRotate: media.labelRotate, labelTurn: media.labelTurn }),
     // An open note already shows its own panel.
     isOpenBlocked: () => el.classList.contains('visible')
   });
@@ -31,7 +31,7 @@ export function attachSensorLabel(container, el, sensor, yaw, pitch) {
     theme: 'sensor',
     borrowEl: tooltip,
     offset: 30,
-    getData: () => ({ yaw, pitch, labelTilt: sensor.labelTilt, labelRotate: sensor.labelRotate })
+    getData: () => ({ yaw, pitch, labelTilt: sensor.labelTilt, labelRotate: sensor.labelRotate, labelTurn: sensor.labelTurn })
   });
 }
 
@@ -44,7 +44,7 @@ export function attachMailLabel(container, el, point) {
     theme: 'mail',
     text: point.title || 'Gửi Email',
     offset: 28,
-    getData: () => ({ yaw: point.yaw, pitch: point.pitch, labelTilt: point.labelTilt, labelRotate: point.labelRotate })
+    getData: () => ({ yaw: point.yaw, pitch: point.pitch, labelTilt: point.labelTilt, labelRotate: point.labelRotate, labelTurn: point.labelTurn })
   });
 }
 
@@ -52,6 +52,6 @@ export function attachMailLabel(container, el, point) {
 export function youtubePerspective(media) {
   const L = lib();
   if (!L || typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
-  const r = L.resolve({ pitch: media.pitch, labelTilt: media.labelTilt, labelRotate: media.labelRotate });
+  const r = L.resolve({ pitch: media.pitch, labelTilt: media.labelTilt, labelRotate: media.labelRotate, labelTurn: media.labelTurn });
   return { perspective: { radius: L.RADIUS, extraTransforms: L.extraTransforms(r) } };
 }

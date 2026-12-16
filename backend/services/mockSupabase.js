@@ -98,7 +98,8 @@ function createMockSupabase(dataDir) {
                   iconUrl: item.icon_url,
                   highlightPolygon: item.highlight_polygon,
                   labelTilt: item.label_tilt ?? null,
-                  labelRotate: item.label_rotate ?? null
+                  labelRotate: item.label_rotate ?? null,
+                  labelTurn: item.label_turn ?? null
                 });
               }
             }
@@ -121,7 +122,8 @@ function createMockSupabase(dataDir) {
                   screenX: item.screen_x !== undefined ? Number(item.screen_x) : undefined,
                   screenY: item.screen_y !== undefined ? Number(item.screen_y) : undefined,
                   labelTilt: item.label_tilt ?? null,
-                  labelRotate: item.label_rotate ?? null
+                  labelRotate: item.label_rotate ?? null,
+                  labelTurn: item.label_turn ?? null
                 });
               }
             }

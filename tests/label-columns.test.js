@@ -38,3 +38,15 @@ test('writeWithLabelFallback: other errors are returned, not retried', async () 
   assert.equal(n, 1);
   assert.equal(res.error.message, 'permission denied');
 });
+
+test('labelColumns: label_turn is passed through like the others', () => {
+  assert.deepEqual(labelColumns({ labelTurn: 30 }), { label_turn: 30 });
+  assert.deepEqual(labelColumns({ labelTurn: '' }), { label_turn: null });
+});
+
+test('writeWithLabelFallback: drops label_turn too when the column is missing', async () => {
+  const seen = [];
+  const run = async p => { seen.push(p); return seen.length === 1 ? { error: { message: 'column "label_turn" does not exist' } } : { error: null }; };
+  await writeWithLabelFallback(run, { yaw: 1, label_tilt: 2, label_rotate: 3, label_turn: 4 });
+  assert.deepEqual(seen[1], { yaw: 1 });
+});

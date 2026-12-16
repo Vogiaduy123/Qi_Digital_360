@@ -6,12 +6,15 @@
   'use strict';
 
   const CEILING_PITCH = 35;
-  const AUTO_TILT = 60;
-  const MAX_TILT = 50;   // readability cap for rotateX
-  const MAX_ROTATE = 45; // cap for rotateZ
+  const AUTO_TILT = 50;   // automatic tilt for ceiling / floor hotspots
+  const MAX_TILT = 80;    // rotateX, custom
+  const MAX_ROTATE = 180; // rotateZ (spin in the label's own plane), custom
+  const MAX_TURN = 80;    // rotateY (turn left / right, e.g. a side wall), custom
+  const R2D = 180 / Math.PI;
 
   const isSet = v => v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v));
   const clamp = (v, lim) => Math.max(-lim, Math.min(lim, v));
+  const round1 = v => Math.round(v * 10) / 10 + 0; // + 0 turns -0 into 0
 
   function autoTilt(pitchDeg) {
     const p = Number(pitchDeg) || 0;
@@ -25,16 +28,54 @@
     return t < 0 ? 'Trần' : t > 0 ? 'Sàn' : 'Tường';
   }
 
+  // Custom as soon as any angle is set; the unset ones are 0 (tilt falls back to auto).
   function resolve(h) {
     const manualTilt = isSet(h.labelTilt);
     const manualRotate = isSet(h.labelRotate);
+    const manualTurn = isSet(h.labelTurn);
     const tilt = clamp(manualTilt ? Number(h.labelTilt) : autoTilt(h.pitch), MAX_TILT);
     const rotate = clamp(manualRotate ? Number(h.labelRotate) : 0, MAX_ROTATE);
-    return { tilt: tilt + 0, rotate: rotate + 0, auto: !manualTilt && !manualRotate };
+    const turn = clamp(manualTurn ? Number(h.labelTurn) : 0, MAX_TURN);
+    return { tilt: tilt + 0, rotate: rotate + 0, turn: turn + 0, auto: !manualTilt && !manualRotate && !manualTurn };
   }
 
   function extraTransforms(r) {
-    return `rotateX(${r.tilt}deg) rotateZ(${r.rotate}deg)`;
+    return `rotateY(${r.turn || 0}deg) rotateX(${r.tilt}deg) rotateZ(${r.rotate}deg)`;
+  }
+
+  /**
+   * Angles that lay the label flat on a surface, from the surface normal.
+   * n: unit normal in the hotspot's own frame, the frame Marzipano gives a perspective hotspot
+   *    (CSS axes: x right, y down, z back toward the camera; the label starts facing +z).
+   * The text stays upright as seen from the camera: its "down" is the screen's down
+   * projected onto the surface. Returns { tilt, rotate, turn } in degrees, unclamped,
+   * or null when the normal is unusable (zero or parallel to the line of sight is fine).
+   */
+  function fromNormal(n) {
+    let [x, y, z] = n;
+    const len = Math.hypot(x, y, z);
+    if (!len) return null;
+    x /= len; y /= len; z /= len;
+    if (z < 0) { x = -x; y = -y; z = -z; } // face the camera
+    // down = screen down (0,1,0) minus its part along n
+    let dx = -y * x, dy = 1 - y * y, dz = -y * z;
+    let dl = Math.hypot(dx, dy, dz);
+    if (dl < 1e-6) { // surface seen edge-on from above / below: use screen right instead
+      const rx = 1 - x * x, ry = -x * y, rz = -x * z;
+      const rl = Math.hypot(rx, ry, rz);
+      // down = n × right
+      dx = (y * rz - z * ry) / rl; dy = (z * rx - x * rz) / rl; dz = (x * ry - y * rx) / rl;
+      dl = 1;
+    }
+    dx /= dl; dy /= dl; dz /= dl;
+    // right = down × normal; columns of M = [right down normal] = rotateY(a) rotateX(b) rotateZ(c)
+    const m10 = dz * x - dx * z; // right.y
+    const m11 = dy, m12 = y;     // down.y, normal.y
+    const m02 = x, m22 = z;      // normal.x, normal.z
+    const b = Math.asin(Math.max(-1, Math.min(1, -m12)));
+    const a = Math.atan2(m02, m22);
+    const c = Math.atan2(m10, m11);
+    return { tilt: round1(b * R2D), rotate: round1(c * R2D), turn: round1(a * R2D) };
   }
 
   // ---------------------------------------------------------------- DOM (browser only)
@@ -215,8 +256,8 @@
   }
 
   const api = {
-    CEILING_PITCH, AUTO_TILT, MAX_TILT, MAX_ROTATE, RADIUS,
-    autoTilt, surfaceName, resolve, extraTransforms, clamp, attach, preview
+    CEILING_PITCH, AUTO_TILT, MAX_TILT, MAX_ROTATE, MAX_TURN, RADIUS,
+    autoTilt, surfaceName, resolve, extraTransforms, fromNormal, clamp, attach, preview
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

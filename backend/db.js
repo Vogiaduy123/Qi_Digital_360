@@ -85,7 +85,8 @@ module.exports = {
           mediaItems: m.mediaItems || null,
           highlightPolygon: m.highlightPolygon || m.highlight_polygon,
           labelTilt: m.labelTilt ?? m.label_tilt ?? null,
-          labelRotate: m.labelRotate ?? m.label_rotate ?? null
+          labelRotate: m.labelRotate ?? m.label_rotate ?? null,
+          labelTurn: m.labelTurn ?? m.label_turn ?? null
         })),
         mailHotspots: (r.mailHotspots || []).map(ma => ({
           id: ma.id,
@@ -99,7 +100,8 @@ module.exports = {
           screenX: ma.screenX !== undefined ? Number(ma.screenX) : undefined,
           screenY: ma.screenY !== undefined ? Number(ma.screenY) : undefined,
           labelTilt: ma.labelTilt ?? ma.label_tilt ?? null,
-          labelRotate: ma.labelRotate ?? ma.label_rotate ?? null
+          labelRotate: ma.labelRotate ?? ma.label_rotate ?? null,
+          labelTurn: ma.labelTurn ?? ma.label_turn ?? null
         }))
       }));
     }
@@ -174,7 +176,8 @@ module.exports = {
           mediaItems: mediaItems,
           highlightPolygon: m.highlight_polygon,
           labelTilt: m.label_tilt ?? null,
-          labelRotate: m.label_rotate ?? null
+          labelRotate: m.label_rotate ?? null,
+          labelTurn: m.label_turn ?? null
         };
       }),
       mailHotspots: (r.mail_hotspots || []).map(ma => ({
@@ -188,7 +191,8 @@ module.exports = {
         screenX: ma.screen_x !== null ? Number(ma.screen_x) : undefined,
         screenY: ma.screen_y !== null ? Number(ma.screen_y) : undefined,
         labelTilt: ma.label_tilt ?? null,
-        labelRotate: ma.label_rotate ?? null
+        labelRotate: ma.label_rotate ?? null,
+        labelTurn: ma.label_turn ?? null
       }))
     }));
   },
@@ -405,7 +409,8 @@ module.exports = {
             color: s.color || undefined,
             iconUrl: s.icon_url || s.data?.iconUrl || null,
             labelTilt: s.label_tilt ?? null,
-            labelRotate: s.label_rotate ?? null
+            labelRotate: s.label_rotate ?? null,
+            labelTurn: s.label_turn ?? null
           };
           
           // Parse sensors value or camera data
