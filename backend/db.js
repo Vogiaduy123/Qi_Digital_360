@@ -42,8 +42,12 @@ if (isTestMode) {
 
 const LOCAL_BUILDINGS_FILE = path.join(DATA_DIR, 'buildings.json');
 
+const { labelColumns, writeWithLabelFallback } = require('./services/labelColumns');
+
 module.exports = {
   supabase,
+  labelColumns,
+  writeWithLabelFallback,
 
   // --- ROOMS & HOTSPOTS ---
   async getRooms() {
@@ -79,7 +83,9 @@ module.exports = {
           mediaType: m.mediaType || m.media_type || 'note',
           iconUrl: m.iconUrl || m.icon_url || null,
           mediaItems: m.mediaItems || null,
-          highlightPolygon: m.highlightPolygon || m.highlight_polygon
+          highlightPolygon: m.highlightPolygon || m.highlight_polygon,
+          labelTilt: m.labelTilt ?? m.label_tilt ?? null,
+          labelRotate: m.labelRotate ?? m.label_rotate ?? null
         })),
         mailHotspots: (r.mailHotspots || []).map(ma => ({
           id: ma.id,
@@ -91,7 +97,9 @@ module.exports = {
           yaw: ma.yaw !== undefined ? Number(ma.yaw) : undefined,
           pitch: ma.pitch !== undefined ? Number(ma.pitch) : undefined,
           screenX: ma.screenX !== undefined ? Number(ma.screenX) : undefined,
-          screenY: ma.screenY !== undefined ? Number(ma.screenY) : undefined
+          screenY: ma.screenY !== undefined ? Number(ma.screenY) : undefined,
+          labelTilt: ma.labelTilt ?? ma.label_tilt ?? null,
+          labelRotate: ma.labelRotate ?? ma.label_rotate ?? null
         }))
       }));
     }
@@ -164,7 +172,9 @@ module.exports = {
           mediaType: mediaType,
           iconUrl: iconUrl,
           mediaItems: mediaItems,
-          highlightPolygon: m.highlight_polygon
+          highlightPolygon: m.highlight_polygon,
+          labelTilt: m.label_tilt ?? null,
+          labelRotate: m.label_rotate ?? null
         };
       }),
       mailHotspots: (r.mail_hotspots || []).map(ma => ({
@@ -176,7 +186,9 @@ module.exports = {
         yaw: ma.yaw !== null ? Number(ma.yaw) : undefined,
         pitch: ma.pitch !== null ? Number(ma.pitch) : undefined,
         screenX: ma.screen_x !== null ? Number(ma.screen_x) : undefined,
-        screenY: ma.screen_y !== null ? Number(ma.screen_y) : undefined
+        screenY: ma.screen_y !== null ? Number(ma.screen_y) : undefined,
+        labelTilt: ma.label_tilt ?? null,
+        labelRotate: ma.label_rotate ?? null
       }))
     }));
   },
@@ -391,7 +403,9 @@ module.exports = {
             },
             lastUpdate: s.last_update,
             color: s.color || undefined,
-            iconUrl: s.icon_url || s.data?.iconUrl || null
+            iconUrl: s.icon_url || s.data?.iconUrl || null,
+            labelTilt: s.label_tilt ?? null,
+            labelRotate: s.label_rotate ?? null
           };
           
           // Parse sensors value or camera data
@@ -429,7 +443,8 @@ module.exports = {
       ...(sensor.iconUrl ? { iconUrl: sensor.iconUrl } : {})
     };
 
-    const { error } = await supabase.from('sensors').insert({
+    const { error } = await writeWithLabelFallback(p => supabase.from('sensors').insert(p), {
+      ...labelColumns(sensor),
       id: Number(sensor.id),
       name: sensor.name,
       room_id: (sensor.roomId !== null && sensor.roomId !== undefined && sensor.roomId !== '') ? Number(sensor.roomId) : null,
@@ -465,6 +480,7 @@ module.exports = {
     if (sensor.type !== undefined) mapped.type = sensor.type;
     if (sensor.lastUpdate !== undefined) mapped.last_update = sensor.lastUpdate;
     if (sensor.color !== undefined) mapped.color = sensor.color;
+    Object.assign(mapped, labelColumns(sensor));
     
     const rawData = sensor.type === 'camera' ? sensor.camera : sensor.sensors;
     if (rawData !== undefined || sensor.iconUrl !== undefined) {
@@ -482,11 +498,10 @@ module.exports = {
     console.log(`🔄 [db.updateSensor] Updating sensor ID=${id} with mapped data:`, mapped);
 
     // Primary update attempt using numeric id
-    let { data: updatedRows, error } = await supabase
-      .from('sensors')
-      .update(mapped)
-      .eq('id', Number(id))
-      .select();
+    let { data: updatedRows, error } = await writeWithLabelFallback(
+      p => supabase.from('sensors').update(p).eq('id', Number(id)).select(),
+      mapped
+    );
 
     if (error) {
       console.error('❌ [db.updateSensor] Primary update error:', error.message);
@@ -496,11 +511,10 @@ module.exports = {
     if (!updatedRows || updatedRows.length === 0) {
       const stringId = String(id);
       console.warn(`⚠️ [db.updateSensor] 0 rows updated with numeric id=${Number(id)}, trying string id='${stringId}'`);
-      const resAlt = await supabase
-        .from('sensors')
-        .update(mapped)
-        .eq('id', stringId)
-        .select();
+      const resAlt = await writeWithLabelFallback(
+        p => supabase.from('sensors').update(p).eq('id', stringId).select(),
+        mapped
+      );
 
       if (resAlt.error) {
         console.error('❌ [db.updateSensor] Fallback string id update error:', resAlt.error.message);

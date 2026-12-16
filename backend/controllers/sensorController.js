@@ -127,7 +127,7 @@ class SensorController {
 
   // POST /api/sensors
   static async createSensor(req, res) {
-    const { name, roomId, position, sensors, type, camera, iconUrl } = req.body;
+    const { name, roomId, position, sensors, type, camera, iconUrl, labelTilt, labelRotate } = req.body;
     if (!name || !roomId) {
       return res.status(400).json({ success: false, error: "Missing required fields: name, roomId" });
     }
@@ -153,6 +153,8 @@ class SensorController {
         lastUpdate: new Date().toISOString(),
         color: type === "camera" ? "#2196F3" : "#4CAF50",
         iconUrl: iconUrl || null,
+        ...(labelTilt !== undefined ? { labelTilt } : {}),
+        ...(labelRotate !== undefined ? { labelRotate } : {}),
         ...(type === "camera" ? { camera: finalCamera } : { sensors: sensors || {} })
       };
 
@@ -167,7 +169,7 @@ class SensorController {
   // PUT /api/sensors/:id
   static async updateSensor(req, res) {
     const sensorId = req.params.id;
-    const { name, roomId, position, sensors: envSensors, type, camera, iconUrl } = req.body;
+    const { name, roomId, position, sensors: envSensors, type, camera, iconUrl, labelTilt, labelRotate } = req.body;
 
     try {
       const allSensors = await SensorModel.getAll();
@@ -180,6 +182,8 @@ class SensorController {
       if (roomId) updates.roomId = Number(roomId);
       if (position) updates.position = position;
       if (iconUrl !== undefined) updates.iconUrl = iconUrl;
+      if (labelTilt !== undefined) updates.labelTilt = labelTilt;
+      if (labelRotate !== undefined) updates.labelRotate = labelRotate;
       updates.color = isCamera ? "#2196F3" : "#4CAF50";
 
       if (isCamera && camera) {

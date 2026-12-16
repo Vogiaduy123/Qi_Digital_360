@@ -156,7 +156,8 @@ class HotspotController {
     }
 
     try {
-      const { error } = await db.supabase.from("media_hotspots").insert({
+      const { error } = await db.writeWithLabelFallback(p => db.supabase.from("media_hotspots").insert(p), {
+        ...db.labelColumns(req.body),
         room_id: roomId,
         yaw: Number(yaw),
         pitch: Number(pitch),
@@ -209,11 +210,12 @@ class HotspotController {
       if (fields.galleryImages !== undefined) updateData.gallery_images = fields.galleryImages || null;
       if (fields.stallConfig !== undefined) updateData.stall_config = fields.stallConfig || null;
       if (fields.highlightPolygon !== undefined) updateData.highlight_polygon = fields.highlightPolygon || null;
+      Object.assign(updateData, db.labelColumns(fields));
 
-      const { error: updErr } = await db.supabase
-        .from("media_hotspots")
-        .update(updateData)
-        .eq("id", dbMedias[index].id);
+      const { error: updErr } = await db.writeWithLabelFallback(
+        p => db.supabase.from("media_hotspots").update(p).eq("id", dbMedias[index].id),
+        updateData
+      );
 
       if (updErr) throw updErr;
 
@@ -281,7 +283,8 @@ class HotspotController {
     }
 
     try {
-      const { error } = await db.supabase.from("mail_hotspots").insert({
+      const { error } = await db.writeWithLabelFallback(p => db.supabase.from("mail_hotspots").insert(p), {
+        ...db.labelColumns(req.body),
         room_id: roomId,
         yaw: Number(yaw),
         pitch: Number(pitch),
@@ -324,11 +327,12 @@ class HotspotController {
       if (fields.recipient !== undefined) updateData.recipient = String(fields.recipient).trim();
       if (fields.title !== undefined) updateData.title = fields.title;
       if (fields.description !== undefined) updateData.description = fields.description;
+      Object.assign(updateData, db.labelColumns(fields));
 
-      const { error: updErr } = await db.supabase
-        .from("mail_hotspots")
-        .update(updateData)
-        .eq("id", dbMails[index].id);
+      const { error: updErr } = await db.writeWithLabelFallback(
+        p => db.supabase.from("mail_hotspots").update(p).eq("id", dbMails[index].id),
+        updateData
+      );
 
       if (updErr) throw updErr;
 
