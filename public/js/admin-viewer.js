@@ -129,6 +129,7 @@
       // Marzipano HotspotContainer of the loaded scene (null until 'load'), for perspective
       // hotspots such as the label preview. Admin icons stay in the flat layer above.
       getHotspotContainer() { return scene ? scene.hotspotContainer() : null; },
+      getPanorama() { return cfg.panorama; },
       getYaw() { return math.fromMarzipano(view.yaw(), view.pitch()).yaw; },
       getPitch() { return math.fromMarzipano(view.yaw(), view.pitch()).pitch; },
       getHfov() { const { w, h } = size(); return math.vfovToHfov(view.fov(), w, h); },

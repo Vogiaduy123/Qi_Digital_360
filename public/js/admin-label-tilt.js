@@ -1,12 +1,14 @@
 // AdminLabelTilt: the "Nghiêng nhãn" block for the media, mail and sensor forms in
 // public/admin/rooms.html, plus the list badge. Needs LabelTilt (label-tilt.js).
-// Values follow the API: labelTilt / labelRotate in degrees, null = automatic.
+// Values follow the API: labelTilt / labelRotate / labelTurn in degrees, null = automatic.
+// "🔍 Phân tích ảnh" asks SurfaceAI (surface-ai.js) for the surface under the hotspot.
 (function (root) {
   'use strict';
 
   const LT = root.LabelTilt;
   const VIEWER_VFOV_DEG = 75; // DEFAULT_FOV_DEG in src/core/viewer.js
   const GLIDE_MS = 350;
+  const MAX = { tilt: LT.MAX_TILT, turn: LT.MAX_TURN, rotate: LT.MAX_ROTATE };
   const num = v => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
 
   function slider(key, label, max) {
@@ -34,8 +36,12 @@
     block.innerHTML = `
       <div class="lt-head">
         <label>🏷️ Nghiêng nhãn:</label>
-        <button type="button" class="lt-peek-btn" data-lt="peek" disabled
-          title="Ẩn hộp thoại để xem nhãn trên ảnh 360">👁 Xem trên ảnh</button>
+        <div class="lt-actions">
+          <button type="button" class="lt-peek-btn" data-lt="ai" disabled
+            title="Dùng AI (Metric3D) nhận ra mặt phẳng quanh hotspot: tường, trần, sàn hoặc mặt nghiêng. Lần đầu tải khoảng 76 MB.">🔍 Phân tích ảnh</button>
+          <button type="button" class="lt-peek-btn" data-lt="peek" disabled
+            title="Ẩn hộp thoại để xem nhãn trên ảnh 360">👁 Xem trên ảnh</button>
+        </div>
       </div>
       <select data-lt="mode">
         <option value="auto">Tự động (theo trần / tường / sàn)</option>
@@ -43,9 +49,11 @@
       </select>
       <div data-lt="custom" hidden>
         ${slider('tilt', 'Nghiêng', LT.MAX_TILT)}
-        ${slider('rotate', 'Xoay', LT.MAX_ROTATE)}
+        ${slider('turn', 'Xoay ngang', LT.MAX_TURN)}
+        ${slider('rotate', 'Xoay chữ', LT.MAX_ROTATE)}
       </div>
-      <div class="lt-hint" data-lt="hint"></div>`;
+      <div class="lt-hint" data-lt="hint"></div>
+      <div class="lt-ai-status" data-lt="aiStatus" hidden></div>`;
     const submitRow = form.querySelector('button[type="submit"]').parentElement;
     form.insertBefore(block, submitRow);
 
@@ -54,13 +62,21 @@
     const custom = $('custom');
     const hint = $('hint');
     const peekBtn = $('peek');
+    const aiBtn = $('ai');
+    const aiStatus = $('aiStatus');
+    let aiRunning = false;
+    let aiToken = 0;
     const modal = form.closest('[id$="Modal"]') || form;
     let preview = null;
     let previewContainer = null;
 
     function values() {
-      if (mode.value !== 'custom') return { labelTilt: null, labelRotate: null };
-      return { labelTilt: num($('tilt').value) ?? 0, labelRotate: num($('rotate').value) ?? 0 };
+      if (mode.value !== 'custom') return { labelTilt: null, labelRotate: null, labelTurn: null };
+      return {
+        labelTilt: num($('tilt').value) ?? 0,
+        labelRotate: num($('rotate').value) ?? 0,
+        labelTurn: num($('turn').value) ?? 0
+      };
     }
 
     function refresh() {
@@ -70,7 +86,7 @@
       const shown = LT.resolve({ pitch, labelTilt: auto, labelRotate: 0 }).tilt;
       custom.hidden = mode.value !== 'custom';
       hint.textContent = mode.value === 'custom'
-        ? `Mặt phẳng: ${surface}. Gợi ý nghiêng ${shown}°. Giới hạn ±${LT.MAX_TILT}° / ±${LT.MAX_ROTATE}°.`
+        ? `Theo độ cao: ${surface}, gợi ý nghiêng ${shown}°. Giới hạn: nghiêng ±${LT.MAX_TILT}°, xoay ngang ±${LT.MAX_TURN}°, xoay chữ ±${LT.MAX_ROTATE}°.`
         : `Tự động: ${surface} → nghiêng ${shown}°.`;
       renderPreview();
     }
@@ -80,6 +96,7 @@
       const container = p && p.viewer && p.viewer.getHotspotContainer && p.viewer.getHotspotContainer();
       const ok = !!container && Number.isFinite(Number(p.yaw)) && Number.isFinite(Number(p.pitch));
       peekBtn.disabled = !ok;
+      aiBtn.disabled = !ok || aiRunning || !root.SurfaceAI || !(p.viewer.getPanorama && p.viewer.getPanorama());
       if (!ok) {
         peek(false);
         stopPreview();
@@ -104,7 +121,7 @@
     function syncPair(key) {
       const range = $(key + 'Range');
       const field = $(key);
-      const max = key === 'tilt' ? LT.MAX_TILT : LT.MAX_ROTATE;
+      const max = MAX[key];
       range.addEventListener('input', () => { field.value = range.value; refresh(); });
       field.addEventListener('input', () => {
         const v = num(field.value);
@@ -129,11 +146,58 @@
         const r = LT.resolve({ pitch: Number(opts.getPitch()) || 0 });
         setPair('tilt', r.tilt);
         setPair('rotate', r.rotate);
+        setPair('turn', r.turn);
       }
       refresh();
     });
     syncPair('tilt');
+    syncPair('turn');
     syncPair('rotate');
+
+    function showAiStatus(text, kind) {
+      aiStatus.hidden = !text;
+      aiStatus.textContent = text || '';
+      aiStatus.className = 'lt-ai-status' + (kind ? ' is-' + kind : '');
+    }
+
+    // AI analysis: fills the custom angles, then shows the result on the photo.
+    aiBtn.addEventListener('click', async () => {
+      const p = opts.getPreview && opts.getPreview();
+      if (!p || !p.viewer || aiRunning) return;
+      const token = ++aiToken;
+      aiRunning = true;
+      aiBtn.disabled = true;
+      showAiStatus('Đang chuẩn bị…');
+      try {
+        const r = await root.SurfaceAI.analyze({
+          panorama: p.viewer.getPanorama(),
+          yaw: p.yaw,
+          pitch: p.pitch,
+          onStatus: t => { if (token === aiToken) showAiStatus(t); }
+        });
+        if (token !== aiToken) return; // the form was closed or reset meanwhile
+        mode.value = 'custom';
+        setPair('tilt', LT.clamp(Math.round(r.tilt), LT.MAX_TILT));
+        setPair('turn', LT.clamp(Math.round(r.turn), LT.MAX_TURN));
+        setPair('rotate', LT.clamp(Math.round(r.rotate), LT.MAX_ROTATE));
+        const pct = Math.round(r.confidence * 100);
+        const angles = `nghiêng ${Math.round(r.tilt)}°, xoay ngang ${Math.round(r.turn)}°, xoay chữ ${Math.round(r.rotate)}°`;
+        if (r.confidence >= 0.8) {
+          showAiStatus(`AI: ${r.kindName} → ${angles} (độ tin cậy ${pct}%). Bấm Lưu để giữ.`, 'ok');
+        } else {
+          showAiStatus(`AI chưa chắc chắn (${pct}%): quanh hotspot có nhiều mặt khác nhau (cạnh, đồ vật). Gợi ý: ${r.kindName} → ${angles}. Kiểm tra trên ảnh và chỉnh tay nếu cần.`, 'warn');
+        }
+        aiRunning = false;
+        refresh();
+        peek(true);
+      } catch (err) {
+        if (token !== aiToken) return;
+        console.error('[SurfaceAI]', err);
+        showAiStatus('Không phân tích được: ' + (err && err.message ? err.message : err), 'error');
+      } finally {
+        if (token === aiToken) { aiRunning = false; renderPreview(); }
+      }
+    });
     // Peek (toggle button): the rest of the dialog and the backdrop turn invisible (visibility
     // only, so the block does not move) and the view glides to put the hotspot near the middle
     // of the panorama. Turning it off glides back to where the admin was looking.
@@ -225,19 +289,23 @@
     // Preview only while the form's modal is open; the room viewer may be re-created meanwhile.
     new MutationObserver(() => {
       if (modal.classList.contains('active')) refresh();
-      else { peek(false); stopPreview(); }
+      else { aiToken++; aiRunning = false; showAiStatus(''); peek(false); stopPreview(); }
     }).observe(modal, { attributes: true, attributeFilter: ['class'] });
 
     return {
-      /** Fill from a stored hotspot ({ labelTilt, labelRotate }); missing = automatic. */
+      /** Fill from a stored hotspot ({ labelTilt, labelRotate, labelTurn }); missing = automatic. */
       set(h) {
         const t = num(h && h.labelTilt);
         const r = num(h && h.labelRotate);
-        const isCustom = t !== null || r !== null;
-        mode.value = isCustom ? 'custom' : 'auto';
-        const res = LT.resolve({ pitch: Number(opts.getPitch()) || 0, labelTilt: t, labelRotate: r });
+        const u = num(h && h.labelTurn);
+        mode.value = t !== null || r !== null || u !== null ? 'custom' : 'auto';
+        const res = LT.resolve({ pitch: Number(opts.getPitch()) || 0, labelTilt: t, labelRotate: r, labelTurn: u });
         setPair('tilt', res.tilt);
+        setPair('turn', res.turn);
         setPair('rotate', res.rotate);
+        aiToken++;
+        aiRunning = false;
+        showAiStatus('');
         refresh();
       },
       reset() { this.set(null); },
@@ -249,10 +317,11 @@
 
   /** "↗ N°" badge for a hotspot list item when the label tilt is set by hand. */
   function badge(h) {
-    if (!h || (num(h.labelTilt) === null && num(h.labelRotate) === null)) return '';
+    if (!h || (num(h.labelTilt) === null && num(h.labelRotate) === null && num(h.labelTurn) === null)) return '';
     const r = LT.resolve(h);
-    const rot = r.rotate ? `, xoay ${r.rotate}°` : '';
-    return `<span class="lt-badge" title="Nhãn nghiêng tùy chỉnh: ${r.tilt}°${rot}">↗ ${r.tilt}°</span>`;
+    const turn = r.turn ? `, xoay ngang ${r.turn}°` : '';
+    const rot = r.rotate ? `, xoay chữ ${r.rotate}°` : '';
+    return `<span class="lt-badge" title="Nhãn nghiêng tùy chỉnh: ${r.tilt}°${turn}${rot}">↗ ${r.tilt}°</span>`;
   }
 
   root.AdminLabelTilt = { mount, badge };

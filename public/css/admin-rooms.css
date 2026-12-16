@@ -1457,3 +1457,18 @@ body.lt-peeking .admin-viewer-hotspots .pnlm-hotspot-base > span { visibility: h
 .lt-peek-btn.is-on,
 .lt-peek-btn.is-on:hover { background: var(--accent); color: #ffffff; border-color: var(--accent); }
 .lt-peek-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.lt-block .lt-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.lt-block .lt-row { grid-template-columns: 76px 1fr 64px 12px; }
+.lt-block .lt-ai-status {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  background: rgba(2, 132, 199, 0.06);
+}
+.lt-block .lt-ai-status.is-ok { color: #047857; background: rgba(16, 185, 129, 0.1); }
+.lt-block .lt-ai-status.is-warn { color: #92400e; background: rgba(251, 191, 36, 0.15); }
+.lt-block .lt-ai-status.is-error { color: #b91c1c; background: rgba(239, 68, 68, 0.1); }
