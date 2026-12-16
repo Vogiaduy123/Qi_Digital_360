@@ -154,6 +154,10 @@
       destroy() {
         destroyed = true;
         cancelAnimationFrame(raf);
+        container.removeEventListener('mousedown', onDown);
+        container.removeEventListener('mouseup', onUp);
+        view.removeEventListener('change', placeAll);
+        Object.keys(handlers).forEach(k => { handlers[k] = []; });
         hotspots.clear();
         try { viewer.destroy(); } catch (e) { /* already destroyed */ }
         container.innerHTML = '';
@@ -185,8 +189,12 @@
       container.appendChild(bar);
     }
 
-    container.addEventListener('mousedown', e => emit('mousedown', e));
-    container.addEventListener('mouseup', e => emit('mouseup', e));
+    // The container outlives this viewer (admin re-creates viewers in the same element),
+    // so these listeners must be removed in destroy() or old viewers keep firing.
+    const onDown = e => emit('mousedown', e);
+    const onUp = e => emit('mouseup', e);
+    container.addEventListener('mousedown', onDown);
+    container.addEventListener('mouseup', onUp);
 
     const img = new Image();
     img.crossOrigin = 'anonymous';
