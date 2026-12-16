@@ -1,6 +1,6 @@
-// Pannellum library
-    if (typeof pannellum === 'undefined') {
-      console.error('Pannellum not loaded');
+// Marzipano + AdminViewer adapter (public/js/admin-viewer.js)
+    if (typeof Marzipano === 'undefined' || typeof AdminViewer === 'undefined') {
+      console.error('Marzipano/AdminViewer not loaded');
     }
 
     /* ===== STATE ===== */
@@ -217,7 +217,7 @@
         const startYaw = _initialViewYaw !== null ? _initialViewYaw : 0;
         const startPitch = _initialViewPitch !== null ? _initialViewPitch : 0;
 
-        _initialViewPannellum = pannellum.viewer('initialViewPannellumContainer', {
+        _initialViewPannellum = AdminViewer.create('initialViewPannellumContainer', {
           type: 'equirectangular',
           panorama: imageUrl,
           autoLoad: true,
@@ -2008,7 +2008,7 @@
 
       const imageUrl = room.image.startsWith('http') ? room.image : window.location.origin + room.image;
 
-      panoramaViewer = pannellum.viewer('panoramaViewer', {
+      panoramaViewer = AdminViewer.create('panoramaViewer', {
         type: 'equirectangular',
         panorama: imageUrl,
         autoLoad: true,
@@ -2414,22 +2414,9 @@
      * using Pannellum rectilinear projection.
      */
     function yawPitchToScreen(yaw, pitch) {
-      if (!panoramaViewer) return null;
-      const viewerNode = document.getElementById('panoramaViewer');
-      if (!viewerNode) return null;
-      const rect = viewerNode.getBoundingClientRect();
-      const W = rect.width, H = rect.height;
-      const cYaw   = panoramaViewer.getYaw();
-      const cPitch = panoramaViewer.getPitch();
-      const hfov   = panoramaViewer.getHfov();
-      const f = (W / 2) / Math.tan((hfov / 2) * Math.PI / 180);
-      const dyRad = (yaw   - cYaw)   * Math.PI / 180;
-      const dpRad = (pitch - cPitch) * Math.PI / 180;
-      const cosDy = Math.cos(dyRad);
-      const sx = W / 2 + f * Math.tan(dyRad);
-      const sy = H / 2 - f * Math.tan(dpRad) / cosDy;
-      const visible = Math.abs(dyRad) < Math.PI / 2;
-      return { x: sx, y: sy, visible };
+      // Exact rectilinear projection from the Marzipano-backed AdminViewer
+      if (!panoramaViewer || !panoramaViewer.coordsToScreen) return null;
+      return panoramaViewer.coordsToScreen(yaw, pitch);
     }
 
     function syncPolygonLoop() {

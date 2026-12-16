@@ -72,7 +72,14 @@
     let destroyed = false;
     let raf = 0;
 
+    // Positions are refreshed synchronously on every view change (Chrome throttles
+    // requestAnimationFrame in hidden/occluded windows) and on each frame as a fallback.
     function place() {
+      placeAll();
+      if (!destroyed) raf = requestAnimationFrame(place);
+    }
+
+    function placeAll() {
       if (destroyed) return;
       const { w, h } = size();
       hotspots.forEach(hs => {
@@ -85,8 +92,9 @@
         hs.el.style.transform =
           `translate(${p.x - hs.el.offsetWidth / 2}px, ${p.y - hs.el.offsetHeight / 2}px)`;
       });
-      raf = requestAnimationFrame(place);
     }
+
+    view.addEventListener('change', placeAll);
 
     function addHotSpotImpl(hs) {
       if (hotspots.has(hs.id)) hotspots.get(hs.id).el.remove();
@@ -111,6 +119,7 @@
       }
       layer.appendChild(el);
       hotspots.set(hs.id, { el, yaw: Number(hs.yaw), pitch: Number(hs.pitch) });
+      placeAll();
     }
 
     const self = {
