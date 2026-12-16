@@ -35,6 +35,26 @@
     let activeDragMouseMoveHandler = null;
     let activeDragMouseUpHandler = null;
 
+    // "Nghiêng nhãn" blocks (public/js/admin-label-tilt.js). The preview is drawn on the room
+    // viewer at the hotspot's position while the form's modal is open.
+    const fieldValue = id => (document.getElementById(id) || {}).value;
+    const labelTiltPreview = (prefix, nameId, theme, offset) => () => ({
+      viewer: panoramaViewer,
+      yaw: parseFloat(fieldValue(prefix + 'Yaw')),
+      pitch: parseFloat(fieldValue(prefix + 'Pitch')),
+      text: fieldValue(nameId) || '…',
+      theme,
+      offset
+    });
+    const mountLabelTilt = (formId, prefix, nameId, theme, offset) => AdminLabelTilt.mount({
+      form: document.getElementById(formId),
+      getPitch: () => fieldValue(prefix + 'Pitch'),
+      getPreview: labelTiltPreview(prefix, nameId, theme, offset)
+    });
+    const mediaLabelTilt = mountLabelTilt('mediaHotspotForm', 'media', 'mediaTitle', 'media');
+    const mailLabelTilt = mountLabelTilt('mailHotspotForm', 'mail', 'mailTitle', 'mail');
+    const sensorLabelTilt = mountLabelTilt('sensorForm', 'sensor', 'sensorName', 'sensor', 30);
+
     // Initial view direction state for nav hotspot
     let _initialViewYaw = null;   // Saved yaw (degrees) for initial view
     let _initialViewPitch = null; // Saved pitch (degrees) for initial view
@@ -2288,6 +2308,7 @@
                 document.getElementById('mailYaw').value = yaw.toFixed(2);
                 document.getElementById('mailPitch').value = pitch.toFixed(2);
                 document.getElementById('mailHotspotModal').classList.add('active');
+                mailLabelTilt.refresh();
                 addMailMode = false;
                 return;
               }
@@ -3394,7 +3415,8 @@
             mediaType: stallCard ? 'stall' : 'all',
             mediaUrl: primaryMediaUrl,
             mediaItems: Object.keys(mediaItems).length > 0 ? mediaItems : null,
-            highlightPolygon: (isPolygonEnabled && polygonPoints.length >= 3) ? polygonPoints.map(p => [...p]) : null
+            highlightPolygon: (isPolygonEnabled && polygonPoints.length >= 3) ? polygonPoints.map(p => [...p]) : null,
+            ...mediaLabelTilt.get()
           };
 
           let url = `/api/admin/rooms/${selectedRoomId}/media-hotspots`;
@@ -3484,7 +3506,7 @@
 
         return `
         <div class="hotspot-item" style="background: rgba(22,26,36,0.94); border-left-color: #27ae60; border-color: rgba(39,174,96,0.25); box-shadow: 0 10px 30px rgba(0,0,0,0.18);">
-          <h5 style="display: flex; align-items: center; gap: 4px;">${iconHtml}${media.title || 'Tư liệu'}${polyText}</h5>
+          <h5 style="display: flex; align-items: center; gap: 4px;">${iconHtml}${media.title || 'Tư liệu'}${polyText}${AdminLabelTilt.badge(media)}</h5>
           <div class="hotspot-info">
             ${media.description ? `<span>${media.description.length > 60 ? media.description.slice(0,60)+'...' : media.description}</span>` : ''}
             ${badgeHtml}
@@ -3535,6 +3557,7 @@
       document.getElementById('mediaDescription').value = media.description || '';
       document.getElementById('mediaYaw').value = media.yaw || 0;
       document.getElementById('mediaPitch').value = media.pitch || 0;
+      mediaLabelTilt.set(media);
 
       // Icon
       const iconUrl = media.iconUrl || '';
@@ -3898,7 +3921,7 @@
 
         return `
         <div class="hotspot-item" style="background: rgba(251, 191, 36, 0.1); border-left-color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.2);">
-          <h5 style="display: flex; align-items: center; gap: 4px;">${iconHtml}${mail.title}</h5>
+          <h5 style="display: flex; align-items: center; gap: 4px;">${iconHtml}${mail.title}${AdminLabelTilt.badge(mail)}</h5>
           <div class="hotspot-info">
             <span><strong>Người nhận:</strong> ${mail.recipient}</span>
             <span><strong>Tiêu đề:</strong> ${mail.subject || '(Trống)'}</span>
@@ -3928,6 +3951,7 @@
       document.getElementById('mailBody').value = mail.body || '';
       document.getElementById('mailYaw').value = mail.yaw || 0;
       document.getElementById('mailPitch').value = mail.pitch || 0;
+      mailLabelTilt.set(mail);
 
       document.getElementById('mailHotspotModal').classList.add('active');
     };
@@ -3961,7 +3985,8 @@
         subject: document.getElementById('mailSubject').value,
         body: document.getElementById('mailBody').value,
         yaw: parseFloat(document.getElementById('mailYaw').value),
-        pitch: parseFloat(document.getElementById('mailPitch').value)
+        pitch: parseFloat(document.getElementById('mailPitch').value),
+        ...mailLabelTilt.get()
       };
 
       try {
@@ -4246,7 +4271,7 @@
 
           return `
             <div class="hotspot-item" style="background: rgba(33, 150, 243, 0.12); border: 1px solid rgba(33, 150, 243, 0.25); border-left: 4px solid #2196F3;">
-              <h5 style="display: flex; align-items: center; gap: 4px; color: #ffffff;">${iconHtml}${sensor.name}</h5>
+              <h5 style="display: flex; align-items: center; gap: 4px; color: #ffffff;">${iconHtml}${sensor.name}${AdminLabelTilt.badge(sensor)}</h5>
               <div class="hotspot-info" style="color: rgba(255, 255, 255, 0.72);">
                 <span><strong>Loại:</strong> ${cameraType}</span>
                 <span><strong>Trạng thái:</strong> ${statusIcon} ${statusLabel}</span>
@@ -4285,7 +4310,7 @@
 
           return `
             <div class="hotspot-item" style="background: rgba(255, 107, 107, 0.12); border: 1px solid rgba(255, 107, 107, 0.25); border-left: 4px solid #FF6B6B;">
-              <h5 style="display: flex; align-items: center; gap: 4px; color: #ffffff;">${iconHtml}${sensor.name}</h5>
+              <h5 style="display: flex; align-items: center; gap: 4px; color: #ffffff;">${iconHtml}${sensor.name}${AdminLabelTilt.badge(sensor)}</h5>
               <div class="hotspot-info" style="color: rgba(255, 255, 255, 0.72);">
                 <span><strong>Nhiệt độ:</strong> ${tempVal !== null ? tempVal + '°C' : '--'}</span>
                 <span><strong>Độ ẩm:</strong> ${humVal !== null ? humVal + '%' : '--'}</span>
@@ -4467,7 +4492,8 @@
           yaw: Number(document.getElementById('sensorYaw').value || 0),
           pitch: Number(document.getElementById('sensorPitch').value || 0)
         },
-        iconUrl: sensorType === 'environment' ? (sensorIconUrl || null) : null
+        iconUrl: sensorType === 'environment' ? (sensorIconUrl || null) : null,
+        ...sensorLabelTilt.get()
       };
 
       const selectedDbVal = document.getElementById('dbSensorSelect')?.value;
@@ -4567,6 +4593,7 @@
       document.getElementById('sensorType').value = sensor.type || 'environment';
       document.getElementById('sensorYaw').value = sensor.position?.yaw || 0;
       document.getElementById('sensorPitch').value = sensor.position?.pitch || 0;
+      sensorLabelTilt.set(sensor);
       setAddSensorPositionMode(false);
 
       // Toggle fields based on sensor type

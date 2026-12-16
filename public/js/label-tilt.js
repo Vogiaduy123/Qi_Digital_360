@@ -175,9 +175,43 @@
     };
   }
 
+  /**
+   * A label that stays open, for the admin form preview. Same DOM and themes as attach().
+   * d: { yaw, pitch, labelTilt, labelRotate, text, theme, offset }
+   * Returns { update(d), destroy() }; update re-creates the hotspot with the new tilt.
+   */
+  function preview(container, d) {
+    let hotspot = null;
+    function show(data) {
+      const el = document.createElement('div');
+      el.className = 'hs-label hs-preview open hs-theme-' + (data.theme || 'media');
+      const inner = document.createElement('div');
+      inner.className = 'hs-label-inner';
+      inner.style.left = (data.offset != null ? data.offset : 28) + 'px';
+      const text = document.createElement('span');
+      text.className = 'hs-label-text';
+      text.textContent = data.text || '';
+      inner.appendChild(text);
+      el.appendChild(inner);
+      const pos = { yaw: Number(data.yaw) * D2R, pitch: -Number(data.pitch) * D2R };
+      hotspot = container.createHotspot(el, pos,
+        { perspective: { radius: RADIUS, extraTransforms: extraTransforms(resolve(data)) } });
+    }
+    function clear() {
+      if (!hotspot) return;
+      try { container.destroyHotspot(hotspot); } catch (e) { /* scene already cleared */ }
+      hotspot = null;
+    }
+    show(d);
+    return {
+      update(next) { d = Object.assign({}, d, next); clear(); show(d); },
+      destroy: clear
+    };
+  }
+
   const api = {
     CEILING_PITCH, AUTO_TILT, MAX_TILT, MAX_ROTATE, RADIUS,
-    autoTilt, surfaceName, resolve, extraTransforms, clamp, attach
+    autoTilt, surfaceName, resolve, extraTransforms, clamp, attach, preview
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

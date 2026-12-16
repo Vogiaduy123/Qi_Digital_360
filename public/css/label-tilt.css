@@ -126,3 +126,10 @@
 .sensor-hotspot.hs-labeled:hover .sensor-hotspot-tooltip {
   display: none;
 }
+
+/* Admin form preview: always open, never steals clicks from the panorama editor. */
+.hs-label.hs-preview .hs-label-inner {
+  pointer-events: none;
+  transition: none;
+}
+.hs-label.hs-preview .hs-label-text { transition: none; }

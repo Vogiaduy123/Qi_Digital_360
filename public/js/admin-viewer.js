@@ -71,6 +71,7 @@
     const hotspots = new Map(); // id -> { el, yaw, pitch } (degrees, Pannellum convention)
     let destroyed = false;
     let raf = 0;
+    let scene = null;
 
     // Positions are refreshed synchronously on every view change (Chrome throttles
     // requestAnimationFrame in hidden/occluded windows) and on each frame as a fallback.
@@ -125,6 +126,9 @@
     const self = {
       on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); return self; },
       getContainer() { return container; },
+      // Marzipano HotspotContainer of the loaded scene (null until 'load'), for perspective
+      // hotspots such as the label preview. Admin icons stay in the flat layer above.
+      getHotspotContainer() { return scene ? scene.hotspotContainer() : null; },
       getYaw() { return math.fromMarzipano(view.yaw(), view.pitch()).yaw; },
       getPitch() { return math.fromMarzipano(view.yaw(), view.pitch()).pitch; },
       getHfov() { const { w, h } = size(); return math.vfovToHfov(view.fov(), w, h); },
@@ -159,6 +163,7 @@
         view.removeEventListener('change', placeAll);
         Object.keys(handlers).forEach(k => { handlers[k] = []; });
         hotspots.clear();
+        scene = null;
         try { viewer.destroy(); } catch (e) { /* already destroyed */ }
         container.innerHTML = '';
       },
@@ -200,7 +205,7 @@
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       if (destroyed) return;
-      const scene = viewer.createScene({
+      scene = viewer.createScene({
         source: Marzipano.ImageUrlSource.fromString(cfg.panorama),
         geometry: new Marzipano.EquirectGeometry([{ width: img.naturalWidth || 4000 }]),
         view

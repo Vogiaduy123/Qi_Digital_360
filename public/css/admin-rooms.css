@@ -1384,3 +1384,51 @@ body {
   fill: #2563eb;
   r: 7;
 }
+/* ===== Label tilt block (media / mail / sensor forms) ===== */
+.lt-block select { width: 100%; }
+.lt-block .lt-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 64px 12px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.lt-block .lt-row-label { font-size: 12px; color: var(--text-muted); }
+.lt-block input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
+.lt-block input[type="number"] { width: 100%; padding: 4px 6px; font-size: 12px; }
+.lt-block .lt-unit { font-size: 12px; color: var(--text-muted); }
+.lt-block .lt-hint { margin-top: 6px; font-size: 11px; color: var(--text-muted); }
+
+.lt-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: middle;
+  color: #0f172a;
+  background: rgba(56, 189, 248, 0.85);
+}
+
+/* Peek at the label preview while adjusting the tilt (admin-label-tilt.js).
+   Only visibility and colours change, so the block never moves under the pointer. */
+.lt-block {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.modal.lt-peek {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.modal.lt-peek .modal-content {
+  visibility: hidden;
+}
+.modal.lt-peek .lt-block {
+  visibility: visible;
+  background: #ffffff;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
+}
+body.lt-peeking .admin-viewer-hotspots .pnlm-hotspot-base > span { visibility: hidden; }
