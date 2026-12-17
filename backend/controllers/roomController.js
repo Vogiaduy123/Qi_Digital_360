@@ -1,6 +1,6 @@
 const RoomModel = require("../models/roomModel");
 const { verifyToken } = require("../services/authService");
-const { broadcastRooms, broadcastCustomIcons, getCustomIcons } = require("./sseController");
+const { broadcastRooms, broadcastCustomIcons, getCustomIcons, getLabelSettings, broadcastLabelSettings } = require("./sseController");
 const db = require("../db");
 
 function obfuscateEmail(email) {
@@ -77,6 +77,31 @@ class RoomController {
     try {
       const icons = await getCustomIcons();
       res.json({ success: true, icons });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  // GET /api/label-settings
+  static async getLabelSettings(req, res) {
+    try {
+      res.json({ success: true, settings: await getLabelSettings() });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  }
+
+  // POST /api/label-settings  { enabled: boolean }
+  static async saveLabelSettings(req, res) {
+    try {
+      const { enabled } = req.body || {};
+      if (typeof enabled !== "boolean") {
+        return res.status(400).json({ success: false, error: "enabled phải là true hoặc false" });
+      }
+      const settings = { enabled };
+      await db.saveAppConfig("label_tilt_settings", settings);
+      await broadcastLabelSettings(settings);
+      res.json({ success: true, settings });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }

@@ -26,6 +26,31 @@ async function getCustomIcons() {
   };
 }
 
+// Tour-wide switch for the tilted hover labels (app_configs key "label_tilt_settings").
+async function getLabelSettings() {
+  try {
+    const config = await db.getAppConfig("label_tilt_settings");
+    if (config && typeof config === "object") return { enabled: config.enabled !== false };
+  } catch {}
+  return { enabled: true };
+}
+
+async function broadcastLabelSettings(settings) {
+  try {
+    const payload = JSON.stringify(settings || await getLabelSettings());
+    const message = `event: label_settings\ndata: ${payload}\n\n`;
+    for (const res of sseClients) {
+      try {
+        res.write(message);
+      } catch {
+        sseClients.delete(res);
+      }
+    }
+  } catch (err) {
+    console.error("Error in broadcastLabelSettings:", err.message);
+  }
+}
+
 async function broadcastRooms() {
   try {
     const payload = JSON.stringify(await RoomModel.getAll());
@@ -115,6 +140,9 @@ async function handleSseConnection(req, res) {
     const initialIcons = JSON.stringify(await getCustomIcons());
     res.write(`event: custom_icons\ndata: ${initialIcons}\n\n`);
 
+    // 3b. Send the label tilt switch
+    res.write(`event: label_settings\ndata: ${JSON.stringify(await getLabelSettings())}\n\n`);
+
     // 4. Send initial notifications snapshot
     const initialNotifs = JSON.stringify(await NotificationModel.getAll());
     res.write(`event: notifications\ndata: ${initialNotifs}\n\n`);
@@ -134,5 +162,7 @@ module.exports = {
   broadcastCustomIcons,
   broadcastNotifications,
   getCustomIcons,
+  getLabelSettings,
+  broadcastLabelSettings,
   sseClients
 };

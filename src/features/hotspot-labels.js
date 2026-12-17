@@ -51,7 +51,8 @@ export function attachMailLabel(container, el, point) {
 // YouTube iframe hotspots get the tilt only (no label): Marzipano perspective options.
 export function youtubePerspective(media) {
   const L = lib();
-  if (!L || typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+  if (!L || (L.isEnabled && !L.isEnabled())) return undefined; // labels switched off for the tour
+  if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
   const r = L.resolve({ pitch: media.pitch, labelTilt: media.labelTilt, labelRotate: media.labelRotate, labelTurn: media.labelTurn });
   return { perspective: { radius: L.RADIUS, extraTransforms: L.extraTransforms(r) } };
 }

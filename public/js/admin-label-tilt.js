@@ -9,6 +9,8 @@
   const VIEWER_VFOV_DEG = 75; // DEFAULT_FOV_DEG in src/core/viewer.js
   const GLIDE_MS = 350;
   const MAX = { tilt: LT.MAX_TILT, turn: LT.MAX_TURN, rotate: LT.MAX_ROTATE };
+  const blocks = new Set();
+  let tourEnabled = true;
   const num = v => (v === '' || v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v));
 
   function slider(key, label, max) {
@@ -52,10 +54,13 @@
         ${slider('turn', 'Xoay ngang', LT.MAX_TURN)}
         ${slider('rotate', 'Xoay chữ', LT.MAX_ROTATE)}
       </div>
+      <div class="lt-off-note">⏸ Nhãn nghiêng đang <strong>tắt cho cả tour</strong> (công tắc trên thanh trên cùng). Góc chỉnh ở đây vẫn được lưu và sẽ dùng khi bật lại.</div>
       <div class="lt-hint" data-lt="hint"></div>
       <div class="lt-ai-status" data-lt="aiStatus" hidden></div>`;
     const submitRow = form.querySelector('button[type="submit"]').parentElement;
     form.insertBefore(block, submitRow);
+    blocks.add(block);
+    block.classList.toggle('lt-off', !tourEnabled);
 
     const $ = k => block.querySelector(`[data-lt="${k}"]`);
     const mode = $('mode');
@@ -324,5 +329,11 @@
     return `<span class="lt-badge" title="Nhãn nghiêng tùy chỉnh: ${r.tilt}°${turn}${rot}">↗ ${r.tilt}°</span>`;
   }
 
-  root.AdminLabelTilt = { mount, badge };
+  /** Reflect the tour-wide switch in every block (a note; the controls stay usable). */
+  function setTourEnabled(on) {
+    tourEnabled = !!on;
+    blocks.forEach(b => b.classList.toggle('lt-off', !tourEnabled));
+  }
+
+  root.AdminLabelTilt = { mount, badge, setTourEnabled };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -89,6 +89,20 @@
   const isTouch = () =>
     typeof matchMedia === 'function' && matchMedia('(hover: none)').matches;
 
+  // Tour-wide switch (admin "Nhãn nghiêng" toggle). Off: hotspots behave as before the labels,
+  // so the anchor loses .hs-labeled and the old hover effects come back.
+  let enabled = true;
+  const live = new Set(); // { anchorEl, close } of every attached label
+
+  function setEnabled(on) {
+    enabled = !!on;
+    for (const item of live) {
+      if (!item.anchorEl.isConnected) { live.delete(item); continue; } // scene already cleared
+      item.anchorEl.classList.toggle('hs-labeled', enabled);
+      if (!enabled) item.close();
+    }
+  }
+
   /**
    * Attach a tilted hover label to a hotspot icon.
    * opts.container   Marzipano HotspotContainer of the scene
@@ -134,7 +148,7 @@
 
     function open() {
       clearTimeout(closeTimer);
-      if (opened || (opts.isOpenBlocked && opts.isOpenBlocked())) return;
+      if (!enabled || opened || (opts.isOpenBlocked && opts.isOpenBlocked())) return;
       opened = true;
       const d = opts.getData();
       const r = resolve(d);
@@ -182,7 +196,7 @@
 
     // Touch: first tap opens the label, second tap runs the hotspot's own action.
     function onTouchClick(e) {
-      if (!isTouch() || opened) return;
+      if (!enabled || !isTouch() || opened) return;
       e.stopImmediatePropagation();
       e.preventDefault();
       open();
@@ -193,7 +207,10 @@
       close();
     }
 
-    anchorEl.classList.add('hs-labeled');
+    for (const item of live) if (!item.anchorEl.isConnected) live.delete(item);
+    const entry = { anchorEl, close };
+    live.add(entry);
+    if (enabled) anchorEl.classList.add('hs-labeled');
     anchorEl.addEventListener('mouseenter', open);
     anchorEl.addEventListener('mouseleave', scheduleClose);
     anchorEl.addEventListener('click', onTouchClick, true);
@@ -206,6 +223,7 @@
       isOpen: () => opened,
       destroy() {
         close();
+        live.delete(entry);
         anchorEl.classList.remove('hs-labeled');
         anchorEl.removeEventListener('mouseenter', open);
         anchorEl.removeEventListener('mouseleave', scheduleClose);
@@ -257,7 +275,8 @@
 
   const api = {
     CEILING_PITCH, AUTO_TILT, MAX_TILT, MAX_ROTATE, MAX_TURN, RADIUS,
-    autoTilt, surfaceName, resolve, extraTransforms, fromNormal, clamp, attach, preview
+    autoTilt, surfaceName, resolve, extraTransforms, fromNormal, clamp, attach, preview,
+    setEnabled, isEnabled: () => enabled
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -16,7 +16,7 @@
   <!-- Marzipano 360 Viewer (pannellum.css kept for existing .pnlm-* hotspot/tooltip styles) -->
   <script src="https://unpkg.com/marzipano@0.10.2/dist/marzipano.js"></script>
   <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js"></script>
-  <link rel="stylesheet" href="/css/admin-rooms.css?v=10">
+  <link rel="stylesheet" href="/css/admin-rooms.css?v=11">
   <link rel="stylesheet" href="/css/label-tilt.css?v=1">
 
   <style>
@@ -385,6 +385,11 @@
           </span>
 
           <div style="display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end;">
+            <label class="lt-tour-switch" title="Bật/tắt nhãn nghiêng hiện khi rê chuột vào hotspot, cho toàn bộ tour">
+              <input type="checkbox" id="labelTiltTourToggle" checked disabled>
+              <span class="lt-switch-track" aria-hidden="true"><span class="lt-switch-thumb"></span></span>
+              <span class="lt-switch-text">🏷️ Nhãn nghiêng: <strong id="labelTiltTourState">…</strong></span>
+            </label>
             <div class="building-row" style="margin-bottom:0;padding:4px 8px;background:rgba(255,255,255,0.05);border:1px solid var(--border);border-radius:6px;display:flex;align-items:center;gap:6px;">
               <label style="font-size:11px;color:#9AA3B8;">Tòa nhà:</label>
               <select id="editRoomBuilding" style="padding:4px 8px;font-size:11px;background:none;border:none;color:#fff;outline:none;">
@@ -1048,10 +1053,10 @@
   </div>
 
   <script src="/js/admin-viewer.js?v=5"></script>
-  <script src="/js/label-tilt.js?v=3"></script>
+  <script src="/js/label-tilt.js?v=4"></script>
   <script src="/js/surface-ai.js?v=2"></script>
-  <script src="/js/admin-label-tilt.js?v=8"></script>
-  <script src="/js/admin-rooms.js?v=10"></script>
+  <script src="/js/admin-label-tilt.js?v=9"></script>
+  <script src="/js/admin-rooms.js?v=11"></script>
 </body>
 
 </html>

@@ -68,6 +68,10 @@ router.get("/custom-icons", RoomController.getCustomIcons);
 router.post("/custom-icons/upload", authMiddleware, requireRole("admin"), uploadCustomIcon.single("icon"), require("../controllers/uploadController").uploadCustomIcon);
 router.post("/custom-icons/save", authMiddleware, requireRole("admin"), RoomController.saveCustomIcons);
 
+// --- TILTED HOTSPOT LABELS (tour-wide switch) ---
+router.get("/label-settings", RoomController.getLabelSettings);
+router.post("/label-settings", authMiddleware, requireRole("admin"), RoomController.saveLabelSettings);
+
 // --- EMAIL ---
 // Protected: Only authenticated users can send mail
 router.post("/send-mail", authMiddleware, MailController.sendMail);

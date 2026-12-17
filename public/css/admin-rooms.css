@@ -1472,3 +1472,54 @@ body.lt-peeking .admin-viewer-hotspots .pnlm-hotspot-base > span { visibility: h
 .lt-block .lt-ai-status.is-ok { color: #047857; background: rgba(16, 185, 129, 0.1); }
 .lt-block .lt-ai-status.is-warn { color: #92400e; background: rgba(251, 191, 36, 0.15); }
 .lt-block .lt-ai-status.is-error { color: #b91c1c; background: rgba(239, 68, 68, 0.1); }
+
+/* Tour-wide "Nhãn nghiêng" switch (room top bar) */
+.lt-tour-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+  user-select: none;
+  font-size: 11px;
+  color: #c8d2e6;
+}
+.lt-tour-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.lt-switch-track {
+  position: relative;
+  width: 30px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  transition: background 0.2s ease;
+}
+.lt-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.2s ease;
+}
+.lt-tour-switch input:checked + .lt-switch-track { background: var(--accent); }
+.lt-tour-switch input:checked + .lt-switch-track .lt-switch-thumb { transform: translateX(14px); }
+.lt-tour-switch input:focus-visible + .lt-switch-track { outline: 2px solid var(--accent-light); outline-offset: 2px; }
+.lt-tour-switch input:disabled + .lt-switch-track { opacity: 0.5; }
+.lt-tour-switch strong { color: #ffffff; }
+
+.lt-block .lt-off-note { display: none; }
+.lt-block.lt-off .lt-off-note {
+  display: block;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #92400e;
+  background: rgba(251, 191, 36, 0.15);
+}

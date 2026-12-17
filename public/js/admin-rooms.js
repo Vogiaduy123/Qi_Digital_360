@@ -55,6 +55,43 @@
     const mailLabelTilt = mountLabelTilt('mailHotspotForm', 'mail', 'mailTitle', 'mail');
     const sensorLabelTilt = mountLabelTilt('sensorForm', 'sensor', 'sensorName', 'sensor', 30);
 
+    // Tour-wide "Nhãn nghiêng" switch in the room top bar (GET/POST /api/label-settings).
+    (function initLabelTiltTourToggle() {
+      const toggle = document.getElementById('labelTiltTourToggle');
+      const state = document.getElementById('labelTiltTourState');
+      if (!toggle) return;
+      const show = on => {
+        toggle.checked = on;
+        state.textContent = on ? 'Bật' : 'Tắt';
+        AdminLabelTilt.setTourEnabled(on);
+        if (typeof LabelTilt !== 'undefined' && LabelTilt.setEnabled) LabelTilt.setEnabled(on);
+      };
+      fetch('/api/label-settings')
+        .then(r => r.json())
+        .then(d => { show(!(d && d.settings && d.settings.enabled === false)); toggle.disabled = false; })
+        .catch(() => { state.textContent = 'không tải được'; });
+      toggle.addEventListener('change', async () => {
+        const want = toggle.checked;
+        toggle.disabled = true;
+        state.textContent = 'Đang lưu…';
+        try {
+          const res = await fetch('/api/label-settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: want })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || res.statusText);
+          show(data.settings.enabled);
+        } catch (err) {
+          show(!want);
+          alert('Không lưu được công tắc Nhãn nghiêng: ' + err.message);
+        } finally {
+          toggle.disabled = false;
+        }
+      });
+    })();
+
     // Initial view direction state for nav hotspot
     let _initialViewYaw = null;   // Saved yaw (degrees) for initial view
     let _initialViewPitch = null; // Saved pitch (degrees) for initial view

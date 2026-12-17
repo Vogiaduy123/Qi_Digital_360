@@ -659,6 +659,22 @@ try {
     }
   });
 
+  // Tour-wide switch for the tilted hover labels (admin "Nhãn nghiêng" toggle).
+  es.addEventListener("label_settings", (e) => {
+    try {
+      const L = window.LabelTilt;
+      if (!L || !L.setEnabled) return;
+      const settings = JSON.parse(e.data || "{}");
+      const enabled = settings.enabled !== false;
+      if (enabled === L.isEnabled()) return;
+      L.setEnabled(enabled);
+      // YouTube frames take their tilt when created, so rebuild the room's hotspots.
+      if (currentRoomId) addHotspots(currentRoomId);
+    } catch (err) {
+      console.warn("⚠️ Error parsing label_settings SSE event:", err);
+    }
+  });
+
   // Handle clicks on polygon overlay
   const polygonOverlay = document.getElementById('polygonOverlay');
   if (polygonOverlay) {
