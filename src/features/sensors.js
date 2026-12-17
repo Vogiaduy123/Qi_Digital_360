@@ -740,7 +740,9 @@ export function addSensorHotspots(roomId) {
       else badgeEl.classList.add("offline");
     } else {
       const pm25StatusVal = Number(sensor.sensors?.pm25?.value ?? 0);
-      if (pm25StatusVal > 150.4) badgeEl.classList.add("offline");
+      const smokeStatusVal = Number(sensor.sensors?.smoke?.value ?? 0);
+      // smoke: 1 from on/off detectors, > 50 from concentration sensors (same limit as getSensorStatus)
+      if (smokeStatusVal === 1 || smokeStatusVal > 50 || pm25StatusVal > 150.4) badgeEl.classList.add("offline");
       else if (pm25StatusVal > 55.4) badgeEl.classList.add("maintenance");
       else badgeEl.classList.add("online");
     }
@@ -778,6 +780,7 @@ export function addSensorHotspots(roomId) {
       const tempVal = getVal(sData.temperature ?? sData.temp);
       const humVal = getVal(sData.humidity ?? sData.hum);
       const pm25Val = getVal(sData.pm25 ?? sData.pm2_5);
+      const smokeVal = getVal(sData.smoke);
 
       const tempText = tempVal !== null ? tempVal : "--";
       const humidityText = humVal !== null ? humVal : "--";
@@ -808,6 +811,10 @@ export function addSensorHotspots(roomId) {
         if (tempText !== "--") linesHtml += `<div class="sensor-tooltip-line">Nhiệt độ: ${tempText}°C</div>`;
         if (humidityText !== "--") linesHtml += `<div class="sensor-tooltip-line">Độ ẩm: ${humidityText}%</div>`;
         if (pm25Text !== "--") linesHtml += `<div class="sensor-tooltip-line">PM2.5: ${pm25Text} µg/m³</div>`;
+        if (smokeVal !== null) {
+          const smokeText = smokeVal === 0 ? "Bình thường" : smokeVal === 1 ? "⚠️ Phát hiện khói" : smokeVal;
+          linesHtml += `<div class="sensor-tooltip-line">Khói: ${smokeText}</div>`;
+        }
         if (!linesHtml) {
           linesHtml = `
             <div class="sensor-tooltip-line">Nhiệt độ: --°C</div>
