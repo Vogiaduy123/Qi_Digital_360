@@ -1,10 +1,9 @@
 const SensorModel = require("../models/sensorModel");
 const db = require("../db");
 const { broadcastSensors } = require("./sseController");
-const { createNotification } = require("../services/notificationService");
 const webrtcService = require("../services/webrtcService");
 
-const sensorLastStateCache = new Map();
+const sensorReadings = require("../services/sensorReadings");
 
 function calculateAQI(pm25) {
   if (pm25 <= 12.0) return Math.round((50 / 12.0) * pm25);
@@ -272,104 +271,21 @@ class SensorController {
 
   // POST /api/sensors/realtime-update
   static async updateRealtime(req, res) {
-    const { sensorId, temperature, humidity, pm25, co2, smoke } = req.body;
+    const { sensorId } = req.body;
     if (!sensorId) {
       return res.status(400).json({ success: false, error: "Missing sensorId" });
     }
 
-    const sId = Number(sensorId);
     try {
-      const allSensors = await SensorModel.getAll();
-      const dbSensor = allSensors.find(s => Number(s.id) === sId);
-      if (!dbSensor) {
+      const result = await sensorReadings.apply(sensorId, req.body);
+      if (result.status === "not_found") {
         return res.status(404).json({ success: false, error: "Sensor not found" });
       }
-
-      const thresholds = await SensorModel.getThresholds();
-      let lastState = sensorLastStateCache.get(sId);
-      if (!lastState) {
-        lastState = {
-          temperature: dbSensor.temperature?.value ?? null,
-          humidity: dbSensor.humidity?.value ?? null,
-          pm25: dbSensor.pm25?.value ?? null,
-          co2: dbSensor.co2?.value ?? null,
-          smoke: dbSensor.smoke?.value ?? null
-        };
-        sensorLastStateCache.set(sId, lastState);
+      if (result.status === "updated") {
+        return res.json({ success: true, updated: true, changes: result.changes });
       }
-
-      const updates = {};
-      const changes = [];
-
-      if (temperature !== undefined && temperature !== null) {
-        const val = Number(temperature);
-        if (lastState.temperature === null || Math.abs(val - lastState.temperature) >= thresholds.temperature) {
-          updates.temperature = { ...(dbSensor.temperature || {}), value: val };
-          changes.push(`Nhiệt độ: ${lastState.temperature}°C -> ${val}°C`);
-          lastState.temperature = val;
-        }
-      }
-
-      if (humidity !== undefined && humidity !== null) {
-        const val = Number(humidity);
-        if (lastState.humidity === null || Math.abs(val - lastState.humidity) >= thresholds.humidity) {
-          updates.humidity = { ...(dbSensor.humidity || {}), value: val };
-          changes.push(`Độ ẩm: ${lastState.humidity}% -> ${val}%`);
-          lastState.humidity = val;
-        }
-      }
-
-      if (pm25 !== undefined && pm25 !== null) {
-        const val = Number(pm25);
-        if (lastState.pm25 === null || Math.abs(val - lastState.pm25) >= thresholds.pm25) {
-          updates.pm25 = { ...(dbSensor.pm25 || {}), value: val };
-          changes.push(`PM2.5: ${lastState.pm25} -> ${val} µg/m³`);
-          lastState.pm25 = val;
-        }
-      }
-
-      if (co2 !== undefined && co2 !== null) {
-        const val = Number(co2);
-        if (lastState.co2 === null || Math.abs(val - lastState.co2) >= thresholds.co2) {
-          updates.co2 = { ...(dbSensor.co2 || {}), value: val };
-          changes.push(`CO2: ${lastState.co2} -> ${val} ppm`);
-          lastState.co2 = val;
-        }
-      }
-
-      if (smoke !== undefined && smoke !== null) {
-        const val = Number(smoke);
-        if (lastState.smoke === null || Math.abs(val - lastState.smoke) >= thresholds.smoke) {
-          updates.smoke = { ...(dbSensor.smoke || {}), value: val };
-          changes.push(`Khói: ${lastState.smoke} -> ${val}`);
-          lastState.smoke = val;
-        }
-      }
-
-      if (Object.keys(updates).length > 0) {
-        const updatedSensors = allSensors.map(s => {
-          if (Number(s.id) === sId) {
-            return { ...s, ...updates };
-          }
-          return s;
-        });
-
-        await SensorModel.saveAll(updatedSensors);
-        await broadcastSensors();
-
-        if (changes.length > 0) {
-          await createNotification(
-            "sensor_update",
-            `Cập nhật cảm biến: ${dbSensor.name || sId}`,
-            `Cảm biến [${dbSensor.name || sId}] thay đổi: ${changes.join(", ")}`,
-            "IoT Gateway"
-          );
-        }
-
-        return res.json({ success: true, updated: true, changes });
-      }
-
-      res.json({ success: true, updated: false, message: "No significant threshold change" });
+      const message = result.status === "throttled" ? "Throttled: too soon after the last write" : "No significant threshold change";
+      res.json({ success: true, updated: false, message });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }

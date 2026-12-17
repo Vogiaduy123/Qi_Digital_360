@@ -1,0 +1,29 @@
+// One shared instance so HTTP and MQTT readings share the same caches and limits.
+const SensorModel = require("../models/sensorModel");
+const { broadcastSensors } = require("../controllers/sseController");
+const { createNotification } = require("./notificationService");
+const { createSensorReadingService } = require("./sensorReadingService");
+
+function envNumber(name, fallback) {
+  const raw = process.env[name];
+  const n = Number(raw);
+  return raw !== undefined && raw !== "" && Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+module.exports = createSensorReadingService({
+  getSensors: () => SensorModel.getAll(),
+  saveSensors: (list) => SensorModel.saveAll(list),
+  getThresholds: () => SensorModel.getThresholds(),
+  broadcast: () => broadcastSensors(),
+  notify: (sensor, changes, smokeAlarm) => {
+    const name = sensor.name || sensor.id;
+    return createNotification(
+      "sensor_update",
+      smokeAlarm ? `⚠️ Cảnh báo khói: ${name}` : `Cập nhật cảm biến: ${name}`,
+      `Cảm biến [${name}] thay đổi: ${changes.join(", ")}`,
+      "IoT Gateway"
+    );
+  },
+  notifyCooldownMs: envNumber("SENSOR_NOTIFY_COOLDOWN_MS", 5 * 60 * 1000),
+  minWriteIntervalMs: envNumber("SENSOR_MIN_WRITE_INTERVAL_MS", 2000)
+});
