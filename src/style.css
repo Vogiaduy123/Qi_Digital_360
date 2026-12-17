@@ -1851,6 +1851,26 @@ body.admin #pano>* {
   background: #FF6B6B;
 }
 
+/* Border from the sensor's colour rules (SensorColors.borderFor) */
+.sensor-hotspot.sensor-border-rule,
+.sensor-hotspot.sensor-border-rule:hover {
+  border: 3px solid var(--sensor-border);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--sensor-border) 55%, transparent);
+}
+
+.sensor-hotspot.sensor-border-blink {
+  animation: sensor-border-blink 0.9s ease-in-out infinite;
+}
+
+@keyframes sensor-border-blink {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sensor-border) 80%, transparent); }
+  50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--sensor-border) 0%, transparent); border-color: #ffffff; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sensor-hotspot.sensor-border-blink { animation: none; }
+}
+
 .sensor-hotspot.temperature:hover {
   background: #ff5252;
 }

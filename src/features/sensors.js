@@ -716,6 +716,14 @@ export function addSensorHotspots(roomId) {
     el.className = hotspotClass;
     el.setAttribute("aria-label", sensor.name || (isCamera ? "Camera" : "Cảm biến"));
 
+    // Border colour from the admin's rules on this sensor (window.SensorColors, /js/sensor-colors.js).
+    const border = !isCamera && window.SensorColors ? window.SensorColors.borderFor(sensor.sensors) : null;
+    if (border) {
+      el.classList.add("sensor-border-rule");
+      el.style.setProperty("--sensor-border", border.color);
+      if (border.blink) el.classList.add("sensor-border-blink");
+    }
+
     const iconEl = document.createElement("span");
     iconEl.className = "sensor-hotspot-icon";
     
