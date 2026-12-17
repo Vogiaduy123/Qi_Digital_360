@@ -14,6 +14,7 @@ let env = {
 // Sensors data
 let sensorsData = [];
 let sensorUpdateInterval = null;
+const sensorLabelHandles = new Map(); // roomId -> label handles from the last addSensorHotspots
 
 // Camera Preview State
 let activeCameraStream = null;
@@ -665,7 +666,13 @@ export function addSensorHotspots(roomId) {
   if (!scene) return;
   
   const container = scene.hotspotContainer();
-  
+
+  // Close the labels of the previous draw: an open label holds the old tooltip, and its
+  // anchor is about to be destroyed, so nothing else would ever close it.
+  (sensorLabelHandles.get(String(roomId)) || []).forEach(h => { try { h && h.destroy(); } catch {} });
+  const labelHandles = [];
+  sensorLabelHandles.set(String(roomId), labelHandles);
+
   // Remove existing sensor hotspots
   try {
     const existing = container.listHotspots();
@@ -847,6 +854,6 @@ export function addSensorHotspots(roomId) {
       yaw: degToRad(yaw),
       pitch: degToRad(-pitch)
     });
-    attachSensorLabel(container, el, sensor, yaw, pitch);
+    labelHandles.push(attachSensorLabel(container, el, sensor, yaw, pitch));
   });
 }
