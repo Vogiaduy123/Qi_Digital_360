@@ -32,6 +32,10 @@ class SensorModel {
     return await db.saveSensors(sensors);
   }
 
+  static async saveOne(sensor) {
+    return await db.saveSensor(sensor);
+  }
+
   static async getApiConfig() {
     try {
       const config = await db.getAppConfig("api_config");

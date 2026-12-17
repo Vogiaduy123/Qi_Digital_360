@@ -42,6 +42,26 @@ if (isTestMode) {
 
 const LOCAL_BUILDINGS_FILE = path.join(DATA_DIR, 'buildings.json');
 
+// Supabase row for a sensor, as saveSensors and saveSensor write it.
+function sensorRow(sensor) {
+  const rawData = sensor.type === 'camera' ? sensor.camera : sensor.sensors;
+  const data = {
+    ...(rawData || {}),
+    ...(sensor.iconUrl ? { iconUrl: sensor.iconUrl } : {})
+  };
+  return {
+    id: Number(sensor.id),
+    name: sensor.name,
+    room_id: (sensor.roomId !== null && sensor.roomId !== undefined && sensor.roomId !== '') ? Number(sensor.roomId) : null,
+    type: sensor.type,
+    yaw: Number(sensor.position?.yaw || 0),
+    pitch: Number(sensor.position?.pitch || 0),
+    data,
+    last_update: sensor.lastUpdate || new Date().toISOString(),
+    color: sensor.color || null
+  };
+}
+
 const { labelColumns, writeWithLabelFallback } = require('./services/labelColumns');
 
 module.exports = {
@@ -562,23 +582,21 @@ module.exports = {
 
     const list = Array.isArray(sensors) ? sensors : [];
     for (const sensor of list) {
-      const rawData = sensor.type === 'camera' ? sensor.camera : sensor.sensors;
-      const data = {
-        ...(rawData || {}),
-        ...(sensor.iconUrl ? { iconUrl: sensor.iconUrl } : {})
-      };
-      await supabase.from('sensors').upsert({
-        id: Number(sensor.id),
-        name: sensor.name,
-        room_id: (sensor.roomId !== null && sensor.roomId !== undefined && sensor.roomId !== '') ? Number(sensor.roomId) : null,
-        type: sensor.type,
-        yaw: Number(sensor.position?.yaw || 0),
-        pitch: Number(sensor.position?.pitch || 0),
-        data: data || {},
-        last_update: sensor.lastUpdate || new Date().toISOString(),
-        color: sensor.color || null
-      });
+      await supabase.from('sensors').upsert(sensorRow(sensor));
     }
+  },
+
+  // Writes one sensor (one upsert) instead of the whole list; used for live IoT readings.
+  async saveSensor(sensor) {
+    if (isTestMode) {
+      const list = readLocalJson('sensors.json', []);
+      const i = list.findIndex(s => Number(s.id) === Number(sensor.id));
+      if (i >= 0) list[i] = sensor; else list.push(sensor);
+      writeLocalJson('sensors.json', list);
+      return;
+    }
+    const { error } = await supabase.from('sensors').upsert(sensorRow(sensor));
+    if (error) throw error;
   },
 
   async insertSensorLog(log) {

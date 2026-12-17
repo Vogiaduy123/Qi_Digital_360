@@ -7,14 +7,20 @@ function setup() {
     t: 1_000_000,
     sensors: [{ id: 11, name: 'Phòng A', type: 'sensor', sensors: { temperature: { value: null, min: 18, max: 30 } } }],
     saves: 0,
+    saved: [],
     broadcasts: 0,
+    broadcastLists: [],
     notes: []
   };
   const svc = createSensorReadingService({
     getSensors: async () => state.sensors,
-    saveSensors: async (list) => { state.sensors = list; state.saves++; },
+    saveSensor: async (sensor) => {
+      state.sensors = state.sensors.map((s) => (s.id === sensor.id ? sensor : s));
+      state.saves++;
+      state.saved.push(sensor.id);
+    },
     getThresholds: async () => ({ temperature: 0.5, humidity: 2, pm25: 5, co2: 50, smoke: 1 }),
-    broadcast: async () => { state.broadcasts++; },
+    broadcast: async (list) => { state.broadcasts++; state.broadcastLists.push(list); },
     notify: async (sensor, changes, smokeAlarm) => { state.notes.push({ changes, smokeAlarm }); },
     now: () => state.t,
     notifyCooldownMs: 300000,
@@ -79,4 +85,15 @@ test('smoke 0 -> 1 notifies at once, inside the cooldown', async () => {
   await svc.apply(11, { smoke: 1 });
   assert.equal(state.notes.length, 2);
   assert.equal(state.notes[1].smokeAlarm, true);
+});
+
+test('writes only the changed sensor and broadcasts the list it already has', async () => {
+  const { svc, state } = setup();
+  state.sensors.push({ id: 12, name: 'Camera', type: 'camera', camera: {} });
+  await svc.apply(11, { temperature: 26 });
+  assert.deepEqual(state.saved, [11]);
+  const sent = state.broadcastLists[0];
+  assert.equal(sent.length, 2);
+  assert.equal(sent.find((s) => s.id === 11).sensors.temperature.value, 26);
+  assert.equal(sent.find((s) => s.id === 12).name, 'Camera');
 });

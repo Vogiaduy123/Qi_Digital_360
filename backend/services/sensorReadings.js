@@ -12,9 +12,9 @@ function envNumber(name, fallback) {
 
 module.exports = createSensorReadingService({
   getSensors: () => SensorModel.getAll(),
-  saveSensors: (list) => SensorModel.saveAll(list),
+  saveSensor: (sensor) => SensorModel.saveOne(sensor),
   getThresholds: () => SensorModel.getThresholds(),
-  broadcast: () => broadcastSensors(),
+  broadcast: (list) => broadcastSensors(list),
   notify: (sensor, changes, smokeAlarm) => {
     const name = sensor.name || sensor.id;
     return createNotification(

@@ -16,7 +16,7 @@ const CHANGE_TEXT = {
  * Caches hold only sensors that exist, so memory stays bounded by the sensor list.
  */
 function createSensorReadingService({
-  getSensors, saveSensors, getThresholds, broadcast, notify,
+  getSensors, saveSensor, getThresholds, broadcast, notify,
   now = Date.now, notifyCooldownMs = 5 * 60 * 1000, minWriteIntervalMs = 2000
 }) {
   const lastState = new Map();
@@ -69,13 +69,12 @@ function createSensorReadingService({
     }
     if (changes.length === 0) return { status: 'unchanged' };
 
-    const lastUpdate = new Date(t).toISOString();
-    await saveSensors(sensors.map((s) => (Number(s.id) === sId
-      ? { ...s, lastUpdate, sensors: { ...data, ...updates } }
-      : s)));
+    // Write only this sensor, then broadcast the list already in hand (no second read).
+    const updated = { ...sensor, lastUpdate: new Date(t).toISOString(), sensors: { ...data, ...updates } };
+    await saveSensor(updated);
     Object.assign(state, nextState);
     lastWriteAt.set(sId, t);
-    await broadcast();
+    await broadcast(sensors.map((s) => (Number(s.id) === sId ? updated : s)));
 
     const lastNotify = lastNotifyAt.get(sId);
     if (smokeAlarm || lastNotify === undefined || t - lastNotify >= notifyCooldownMs) {

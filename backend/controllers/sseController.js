@@ -67,9 +67,10 @@ async function broadcastRooms() {
   }
 }
 
-async function broadcastSensors() {
+// sensors: the current list when the caller already has it (saves a database read).
+async function broadcastSensors(sensors) {
   try {
-    const payload = JSON.stringify(await SensorModel.getAll());
+    const payload = JSON.stringify(Array.isArray(sensors) ? sensors : await SensorModel.getAll());
     const message = `event: sensors\ndata: ${payload}\n\n`;
     for (const res of sseClients) {
       try {
