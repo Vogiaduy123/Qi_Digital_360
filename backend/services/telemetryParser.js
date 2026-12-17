@@ -51,22 +51,39 @@ function parsePayload(payload) {
   return { values };
 }
 
-// "topicA=123, site/b=456" -> { map: Map(topic -> sensorId), invalid: [entries that could not be read] }
+const KNOWN_FIELDS = new Set(Object.values(ALIASES));
+
+// Entries are "topic=sensorId" or "topic=sensorId:field+field"; one topic may feed several sensors.
+// "mqttsub=1:temperature+humidity, mqttsub=2:smoke"
+//   -> { map: Map('mqttsub' -> [{ sensorId: 1, fields: [...] }, { sensorId: 2, fields: ['smoke'] }]), invalid: [] }
+// fields null means every field. invalid lists the entries that could not be read.
 function parseTopicMap(text) {
   const map = new Map();
   const invalid = [];
   for (const entry of String(text || '').split(',').map((s) => s.trim()).filter(Boolean)) {
     const eq = entry.lastIndexOf('=');
     const topic = eq > 0 ? entry.slice(0, eq).trim() : '';
-    const idText = eq > 0 ? entry.slice(eq + 1).trim() : '';
-    const id = Number(idText);
-    if (!topic || /[+#]/.test(topic) || !/^\d+$/.test(idText) || !(id > 0)) {
+    const target = eq > 0 ? entry.slice(eq + 1).trim() : '';
+    const m = /^(\d+)(?::(.*))?$/.exec(target);
+    const id = m ? Number(m[1]) : NaN;
+    const fields = m && m[2] !== undefined ? m[2].split('+').map((f) => f.trim()) : null;
+    const fieldsOk = fields === null || (fields.length > 0 && fields.every((f) => KNOWN_FIELDS.has(f)));
+    if (!topic || /[+#]/.test(topic) || !(id > 0) || !fieldsOk) {
       invalid.push(entry);
       continue;
     }
-    map.set(topic, id);
+    if (!map.has(topic)) map.set(topic, []);
+    map.get(topic).push({ sensorId: id, fields });
   }
   return { map, invalid };
 }
 
-module.exports = { parsePayload, parseTopicMap, MAX_PAYLOAD_BYTES };
+// Keeps only the fields a target asked for (all when fields is null).
+function pickFields(values, fields) {
+  if (!fields) return values;
+  const out = {};
+  for (const f of fields) if (values[f] !== undefined) out[f] = values[f];
+  return out;
+}
+
+module.exports = { parsePayload, parseTopicMap, pickFields, MAX_PAYLOAD_BYTES };

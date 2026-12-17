@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parsePayload, parseTopicMap, MAX_PAYLOAD_BYTES } = require('../backend/services/telemetryParser');
+const { parsePayload, parseTopicMap, pickFields, MAX_PAYLOAD_BYTES } = require('../backend/services/telemetryParser');
 
 const buf = (s) => Buffer.from(s, 'utf8');
 
@@ -27,14 +27,39 @@ test('rejects oversize, garbage and payloads with no known field', () => {
 
 test('parseTopicMap reads topic=sensorId pairs and reports bad entries', () => {
   const { map, invalid } = parseTopicMap(' mqttsub=1765000000000 , site/a=12,bad, x=abc ,=5');
-  assert.deepEqual([...map], [['mqttsub', 1765000000000], ['site/a', 12]]);
+  assert.deepEqual([...map], [
+    ['mqttsub', [{ sensorId: 1765000000000, fields: null }]],
+    ['site/a', [{ sensorId: 12, fields: null }]]
+  ]);
   assert.deepEqual(invalid, ['bad', 'x=abc', '=5']);
+});
+
+test('parseTopicMap splits one topic across sensors by field', () => {
+  const { map, invalid } = parseTopicMap('mqttsub=1787306318623:temperature+humidity, mqttsub=1787308072878:smoke');
+  assert.deepEqual(map.get('mqttsub'), [
+    { sensorId: 1787306318623, fields: ['temperature', 'humidity'] },
+    { sensorId: 1787308072878, fields: ['smoke'] }
+  ]);
+  assert.deepEqual(invalid, []);
+});
+
+test('parseTopicMap rejects unknown or empty field lists', () => {
+  const { map, invalid } = parseTopicMap('a=1:pressure, b=2:, c=3:smoke+');
+  assert.equal(map.size, 0);
+  assert.deepEqual(invalid, ['a=1:pressure', 'b=2:', 'c=3:smoke+']);
 });
 
 test('parseTopicMap rejects MQTT wildcards', () => {
   const { map, invalid } = parseTopicMap('a/+/b=1,c/#=2');
   assert.equal(map.size, 0);
   assert.deepEqual(invalid, ['a/+/b=1', 'c/#=2']);
+});
+
+test('pickFields keeps the requested fields only', () => {
+  const values = { temperature: 28, smoke: 0 };
+  assert.deepEqual(pickFields(values, ['temperature', 'humidity']), { temperature: 28 });
+  assert.deepEqual(pickFields(values, ['smoke']), { smoke: 0 });
+  assert.deepEqual(pickFields(values, null), values);
 });
 
 test('parseTopicMap of empty input is empty', () => {
