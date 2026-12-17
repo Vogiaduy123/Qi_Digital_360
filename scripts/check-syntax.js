@@ -7,7 +7,8 @@ console.log('🔍 Đang kiểm tra cú pháp toàn bộ file JavaScript trong d�
 const directoriesToCheck = [
   { dir: path.join(__dirname, '..'), files: ['server.js', 'generate-tiles.js'] },
   { dir: path.join(__dirname, '../backend'), recursive: true },
-  { dir: path.join(__dirname, '../public/js'), recursive: true }
+  { dir: path.join(__dirname, '../public/js'), recursive: true },
+  { dir: path.join(__dirname, '../iot-bridge'), recursive: true }
 ];
 
 let totalFiles = 0;
@@ -31,7 +32,7 @@ function scanDir(dir, recursive = false) {
   const items = fs.readdirSync(dir, { withFileTypes: true });
   for (const item of items) {
     const fullPath = path.join(dir, item.name);
-    if (item.isDirectory() && recursive) {
+    if (item.isDirectory() && recursive && item.name !== 'node_modules') {
       scanDir(fullPath, true);
     } else if (item.isFile() && item.name.endsWith('.js')) {
       checkFile(fullPath);
