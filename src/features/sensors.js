@@ -642,14 +642,21 @@ async function refreshSensorsFromDb() {
     const res = await fetch('/api/sensors');
     const data = await res.json();
     if (data.success && Array.isArray(data.sensors)) {
-      sensorsData = data.sensors;
-      addSensorHotspots(currentRoomId);
-      updateSensorWidget();
-      window.dispatchEvent(new CustomEvent('sensors:updated', { detail: { sensors: sensorsData } }));
+      applySensorsData(data.sensors);
     }
   } catch (err) {
     console.error("❌ Lỗi cập nhật dữ liệu cảm biến từ DB:", err.message);
   }
+}
+
+// Takes a fresh sensor list (from /api/sensors or the SSE "sensors" event) and redraws with it.
+export function applySensorsData(list) {
+  if (!Array.isArray(list)) return;
+  sensorsData = list;
+  const currentRoomId = env.getCurrentRoomId();
+  if (currentRoomId) addSensorHotspots(currentRoomId);
+  updateSensorWidget();
+  window.dispatchEvent(new CustomEvent('sensors:updated', { detail: { sensors: sensorsData } }));
 }
 
 // Add sensor hotspots to room (show ALL sensors in every room)
