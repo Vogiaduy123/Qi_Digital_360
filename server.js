@@ -127,6 +127,7 @@ app.use(errorHandler);
 app.listen(PORT, () => {
   console.log(`🚀 Virtual Tour 360 Server (MVC Architecture) running on port ${PORT}`);
   console.log(`📁 Uploads Directory: ${UPLOADS_DIR}`);
+  require("./backend/services/mqttIngestService").startMqttIngest();
 });
 
 module.exports = app;
