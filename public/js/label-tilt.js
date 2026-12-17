@@ -84,6 +84,43 @@
   const DESTROY_DELAY = 220;
   const D2R = Math.PI / 180;
 
+  // Radius at which a perspective hotspot is drawn 1:1 with flat hotspots at the current zoom:
+  // Marzipano scales it by focal / radius, focal = half the viewport height / tan(vfov / 2).
+  // Falls back to RADIUS when the container's view is not reachable.
+  function radiusFor(container) {
+    const view = container && container._view;
+    try {
+      const h = view && view.size ? view.size().height : 0;
+      const fov = view && view.fov ? view.fov() : 0;
+      if (h > 0 && fov > 0) return 0.5 * h / Math.tan(fov / 2);
+    } catch (e) { /* not a rectilinear view */ }
+    return RADIUS;
+  }
+
+  // Properties that make a cloned icon look like the original outside its hotspot's CSS.
+  const ICON_PROPS = ['width', 'height', 'display', 'align-items', 'justify-content', 'border-radius',
+    'object-fit', 'color', 'font-size', 'line-height', 'font-family', 'filter', 'background',
+    'border', 'box-shadow', 'overflow', 'flex-shrink'];
+
+  // Copy of the hotspot's icon for inside the label, so an open label reads like the old flat
+  // hover pill: [icon | title]. Inline styles carry the look the original gets from its context.
+  function cloneIcon(src) {
+    const copy = src.cloneNode(true);
+    copy.removeAttribute('id');
+    const a = [src, ...src.querySelectorAll('*')];
+    const b = [copy, ...copy.querySelectorAll('*')];
+    a.forEach((el, i) => {
+      const cs = getComputedStyle(el);
+      for (const p of ICON_PROPS) b[i].style.setProperty(p, cs.getPropertyValue(p));
+      b[i].style.margin = '0';
+      b[i].style.transform = 'none';
+      b[i].style.position = 'static';
+      b[i].removeAttribute('id');
+      b[i].removeAttribute('class'); // no hover rules or hotspot styles from the original's classes
+    });
+    return copy;
+  }
+
   const reducedMotion = () =>
     typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const isTouch = () =>
@@ -122,13 +159,47 @@
     let borrowHome = null;
     let opened = false;
     let closeTimer = 0;
+    let iconCenter = null; // screen point of the anchor's icon, set by build() when it has one
+
+    // Where the label hangs: the icon's center when the label carries the icon, else the
+    // hotspot's own yaw / pitch.
+    function labelPosition(d) {
+      const view = container._view;
+      const parent = container._parentDomElement;
+      if (iconCenter && view && view.screenToCoordinates && parent) {
+        const pr = parent.getBoundingClientRect();
+        const c = view.screenToCoordinates({ x: iconCenter.x - pr.left, y: iconCenter.y - pr.top });
+        if (c && Number.isFinite(c.yaw) && Number.isFinite(c.pitch)) return { yaw: c.yaw, pitch: c.pitch };
+      }
+      return { yaw: Number(d.yaw) * D2R, pitch: -Number(d.pitch) * D2R };
+    }
 
     function build() {
+      iconCenter = null;
       const el = document.createElement('div');
       el.className = 'hs-label hs-theme-' + (opts.theme || 'media');
       const inner = document.createElement('div');
       inner.className = 'hs-label-inner';
       inner.style.left = (opts.offset != null ? opts.offset : 28) + 'px';
+      const iconSrc = !opts.borrowEl && opts.iconEl && opts.iconEl();
+      if (iconSrc && iconSrc.offsetWidth) {
+        // The pill starts under the icon, which sits exactly over the anchor's icon. The label
+        // is centered on the icon, so tilting it pivots around the icon and the two stay together.
+        const w = iconSrc.offsetWidth, h = iconSrc.offsetHeight;
+        const ir = iconSrc.getBoundingClientRect();
+        iconCenter = { x: ir.left + ir.width / 2, y: ir.top + ir.height / 2 };
+        const box = document.createElement('span');
+        box.className = 'hs-label-icon';
+        box.style.width = w + 'px';
+        box.style.height = h + 'px';
+        box.appendChild(cloneIcon(iconSrc));
+        inner.appendChild(box);
+        inner.style.left = (-w / 2) + 'px';
+        inner.style.top = (-h / 2) + 'px';
+        inner.style.height = h + 'px';
+        inner.style.setProperty('--hs-icon', w + 'px');
+        el.classList.add('hs-with-icon');
+      }
       if (opts.borrowEl) {
         borrowHome = { parent: opts.borrowEl.parentNode, next: opts.borrowEl.nextSibling };
         opts.borrowEl.classList.add('hs-borrowed');
@@ -153,12 +224,13 @@
       const d = opts.getData();
       const r = resolve(d);
       labelEl = build();
-      const pos = { yaw: Number(d.yaw) * D2R, pitch: -Number(d.pitch) * D2R };
+      const pos = labelPosition(d);
       const flat = reducedMotion();
       if (flat) labelEl.classList.add('hs-flat');
       hotspot = container.createHotspot(labelEl, pos,
-        flat ? {} : { perspective: { radius: RADIUS, extraTransforms: extraTransforms(r) } });
+        flat ? {} : { perspective: { radius: radiusFor(container), extraTransforms: extraTransforms(r) } });
       anchorEl.classList.add('hs-anchor-active');
+      if (labelEl.classList.contains('hs-with-icon')) anchorEl.classList.add('hs-anchor-hidden');
       void labelEl.offsetWidth; // commit the closed state so the transition runs
       labelEl.classList.add('open');
     }
@@ -173,6 +245,9 @@
       labelEl = null;
       hotspot = null;
       el.classList.remove('open');
+      const delay = reducedMotion() ? 0 : DESTROY_DELAY;
+      // The label's icon stands in for the anchor's until the pill has folded back into it.
+      setTimeout(() => { if (!opened) anchorEl.classList.remove('hs-anchor-hidden'); }, delay);
       setTimeout(() => {
         if (opts.borrowEl && borrowHome && el.contains(opts.borrowEl)) {
           opts.borrowEl.classList.remove('hs-borrowed');
@@ -224,7 +299,7 @@
       destroy() {
         close();
         live.delete(entry);
-        anchorEl.classList.remove('hs-labeled');
+        anchorEl.classList.remove('hs-labeled', 'hs-anchor-hidden');
         anchorEl.removeEventListener('mouseenter', open);
         anchorEl.removeEventListener('mouseleave', scheduleClose);
         anchorEl.removeEventListener('click', onTouchClick, true);

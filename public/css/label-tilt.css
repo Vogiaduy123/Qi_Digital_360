@@ -49,6 +49,46 @@
   transition: opacity 160ms ease-out 160ms, transform 160ms ease-out 160ms;
 }
 
+/* ---- Label with the hotspot's icon inside: same pill as the old flat hover ----
+   The pill grows out of the icon (clip-path), so the icon never squashes, and the anchor's
+   own icon hides while the label's copy covers it. */
+.hs-label.hs-with-icon .hs-label-inner {
+  padding: 0 18px 0 0;
+  gap: 8px;
+  max-width: 260px;
+  box-sizing: border-box;
+  font-family: inherit; /* same font as the hotspot titles around it */
+  transform: none;
+  opacity: 1;
+  clip-path: inset(0 calc(100% - var(--hs-icon, 42px)) 0 0 round calc(var(--hs-icon, 42px) / 2));
+  transition: clip-path 200ms ease-in, background-color 200ms ease-in, box-shadow 200ms ease-in;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.hs-label.hs-with-icon.open .hs-label-inner {
+  transform: none;
+  clip-path: inset(0 0 0 0 round 24px);
+  transition: clip-path 320ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease-out, box-shadow 160ms ease-out;
+}
+
+.hs-label.hs-with-icon.open.hs-theme-media .hs-label-inner { background-color: rgba(15, 23, 42, 0.92); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
+.hs-label.hs-with-icon.open.hs-theme-note .hs-label-inner { background-color: rgba(103, 115, 131, 0.85); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
+
+.hs-label.hs-with-icon .hs-label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hs-label-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hs-anchor-hidden { visibility: hidden; }
+
 /* Icon nudge: Marzipano owns the anchor's own transform, so scale its children. */
 .hs-anchor-active > * {
   transform: scale(1.08);
@@ -101,6 +141,8 @@
 }
 
 .hs-label.hs-flat .hs-label-text { transform: none; }
+
+.hs-label.hs-with-icon.hs-flat .hs-label-inner { transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .hs-anchor-active > * { transform: none; }

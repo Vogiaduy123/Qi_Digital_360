@@ -15,6 +15,8 @@ export function attachMediaLabel(container, el, media) {
     theme: isNote ? 'note' : 'media',
     text: media.title || (el.getAttribute('aria-label') || ''),
     offset: 28,
+    // Same pill as the flat hover: the icon sits inside the label.
+    iconEl: () => el.querySelector('.info-hotspot-icon-wrapper'),
     getData: () => ({ yaw: media.yaw, pitch: media.pitch, labelTilt: media.labelTilt, labelRotate: media.labelRotate, labelTurn: media.labelTurn }),
     // An open note already shows its own panel.
     isOpenBlocked: () => el.classList.contains('visible')
@@ -44,6 +46,7 @@ export function attachMailLabel(container, el, point) {
     theme: 'mail',
     text: point.title || 'Gửi Email',
     offset: 28,
+    iconEl: () => el,
     getData: () => ({ yaw: point.yaw, pitch: point.pitch, labelTilt: point.labelTilt, labelRotate: point.labelRotate, labelTurn: point.labelTurn })
   });
 }
