@@ -46,6 +46,7 @@ const { labelColumns, writeWithLabelFallback } = require('./services/labelColumn
 
 module.exports = {
   supabase,
+  isTestMode,
   labelColumns,
   writeWithLabelFallback,
 

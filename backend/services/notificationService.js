@@ -1,4 +1,7 @@
 const db = require("../db");
+const { pruneNotifications } = require("./notificationRetention");
+
+const NOTIFICATION_MAX_ROWS = Number(process.env.NOTIFICATION_MAX_ROWS ?? 500);
 
 async function getNotifications() {
   try {
@@ -46,6 +49,13 @@ async function createNotification(type, title, message, createdBy) {
     });
   } catch (err) {
     console.warn("⚠️ [NotificationService] Failed to insert notification to Supabase:", err.message);
+  }
+
+  // Local mode (mockSupabase) does not store notifications, so only Supabase needs pruning.
+  if (!db.isTestMode) {
+    pruneNotifications(db.supabase, NOTIFICATION_MAX_ROWS).catch((err) =>
+      console.warn("⚠️ [NotificationService] Failed to prune notifications:", err.message)
+    );
   }
 
   // Trigger SSE broadcast
