@@ -25,5 +25,5 @@ module.exports = createSensorReadingService({
     );
   },
   notifyCooldownMs: envNumber("SENSOR_NOTIFY_COOLDOWN_MS", 5 * 60 * 1000),
-  minWriteIntervalMs: envNumber("SENSOR_MIN_WRITE_INTERVAL_MS", 2000)
+  minWriteIntervalMs: envNumber("SENSOR_MIN_WRITE_INTERVAL_MS", 5000)
 });

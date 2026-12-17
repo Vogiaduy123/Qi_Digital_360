@@ -83,7 +83,7 @@ class SensorModel {
       console.error("Error reading sensor thresholds from Supabase:", err.message);
     }
     return {
-      temperature: 0.5,
+      temperature: 0.1,
       humidity: 2.0,
       pm25: 5.0,
       co2: 50.0,
