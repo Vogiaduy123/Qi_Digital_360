@@ -1,4 +1,5 @@
 const db = require("../db");
+const liveSensorValues = require("../services/liveSensorValues");
 const fs = require("fs");
 const path = require("path");
 const { DATA_DIR, ROOM_API_CONFIGS_DIR } = require("../config/env");
@@ -24,8 +25,9 @@ function getDefaultApiConfig() {
 }
 
 class SensorModel {
+  // Stored sensors with their latest live readings (DB writes are throttled).
   static async getAll() {
-    return await db.getSensors();
+    return liveSensorValues.overlayAll(await db.getSensors());
   }
 
   static async saveAll(sensors) {

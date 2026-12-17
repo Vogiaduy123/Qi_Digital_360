@@ -1,5 +1,7 @@
 'use strict';
 
+const { createLiveSensorValues } = require('./liveSensorValues');
+
 const FIELDS = ['temperature', 'humidity', 'pm25', 'co2', 'smoke'];
 const CHANGE_TEXT = {
   temperature: (a, b) => `Nhiệt độ: ${a}°C -> ${b}°C`,
@@ -10,23 +12,40 @@ const CHANGE_TEXT = {
 };
 
 /**
- * Applies one reading to a sensor: threshold filter, per-sensor write throttle,
- * per-sensor notification cooldown (a new smoke alarm always notifies).
- * Values are stored in sensor.sensors.<field>.value, as db.saveSensors and the viewer expect.
+ * Applies one reading to a sensor.
+ * - Display: every reading that changes a value is broadcast at once, from memory (live).
+ * - Database: written only when a value moved past its threshold, at most once per
+ *   minWriteIntervalMs per sensor; a new smoke alarm is written at once.
+ * - Notifications: per-sensor cooldown; a new smoke alarm always notifies.
+ * Values are stored in sensor.sensors.<field>.value, as db.saveSensor and the viewer expect.
  * Caches hold only sensors that exist, so memory stays bounded by the sensor list.
  */
 function createSensorReadingService({
   getSensors, saveSensor, getThresholds, broadcast, notify,
-  now = Date.now, notifyCooldownMs = 5 * 60 * 1000, minWriteIntervalMs = 2000
+  live = createLiveSensorValues(),
+  now = Date.now, notifyCooldownMs = 5 * 60 * 1000, minWriteIntervalMs = 2000,
+  thresholdsTtlMs = 30 * 1000
 }) {
   const lastState = new Map();
   const lastWriteAt = new Map();
   const lastNotifyAt = new Map();
+  let thresholdsCache = null;
+  let thresholdsAt = 0;
 
   function forget(sId) {
     lastState.delete(sId);
     lastWriteAt.delete(sId);
     lastNotifyAt.delete(sId);
+    live.forget(sId);
+  }
+
+  // Thresholds change rarely; read them at most once per thresholdsTtlMs.
+  async function readThresholds(t) {
+    if (!thresholdsCache || t - thresholdsAt >= thresholdsTtlMs) {
+      thresholdsCache = (await getThresholds()) || {};
+      thresholdsAt = t;
+    }
+    return thresholdsCache;
   }
 
   async function apply(sensorId, values = {}) {
@@ -39,10 +58,9 @@ function createSensorReadingService({
     }
 
     const t = now();
-    const lastWrite = lastWriteAt.get(sId);
-    if (lastWrite !== undefined && t - lastWrite < minWriteIntervalMs) return { status: 'throttled' };
+    const liveChanged = live.record(sId, values, t);
 
-    const thresholds = (await getThresholds()) || {};
+    const thresholds = await readThresholds(t);
     const data = sensor.sensors || {};
     let state = lastState.get(sId);
     if (!state) {
@@ -67,14 +85,22 @@ function createSensorReadingService({
       changes.push(CHANGE_TEXT[f](prev, val));
       if (f === 'smoke' && !(Number(prev) > 0) && val > 0) smokeAlarm = true;
     }
-    if (changes.length === 0) return { status: 'unchanged' };
+
+    const lastWrite = lastWriteAt.get(sId);
+    const throttled = !smokeAlarm && lastWrite !== undefined && t - lastWrite < minWriteIntervalMs;
+
+    if (changes.length === 0 || throttled) {
+      // Not stored now, but shown now.
+      if (liveChanged) await broadcast(live.overlayAll(sensors));
+      return { status: throttled ? 'throttled' : 'unchanged', live: liveChanged };
+    }
 
     // Write only this sensor, then broadcast the list already in hand (no second read).
     const updated = { ...sensor, lastUpdate: new Date(t).toISOString(), sensors: { ...data, ...updates } };
     await saveSensor(updated);
     Object.assign(state, nextState);
     lastWriteAt.set(sId, t);
-    await broadcast(sensors.map((s) => (Number(s.id) === sId ? updated : s)));
+    await broadcast(live.overlayAll(sensors.map((s) => (Number(s.id) === sId ? updated : s))));
 
     const lastNotify = lastNotifyAt.get(sId);
     if (smokeAlarm || lastNotify === undefined || t - lastNotify >= notifyCooldownMs) {

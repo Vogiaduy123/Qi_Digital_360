@@ -97,3 +97,43 @@ test('writes only the changed sensor and broadcasts the list it already has', as
   assert.equal(sent.find((s) => s.id === 11).sensors.temperature.value, 26);
   assert.equal(sent.find((s) => s.id === 12).name, 'Camera');
 });
+
+test('change below threshold is not stored but is shown live', async () => {
+  const { svc, state } = setup();
+  await svc.apply(11, { temperature: 25 });
+  state.t += 5000;
+  const r = await svc.apply(11, { temperature: 25.1 });
+  assert.equal(r.status, 'unchanged');
+  assert.equal(r.live, true);
+  assert.equal(state.saves, 1);
+  assert.equal(state.broadcasts, 2);
+  assert.equal(state.broadcastLists[1][0].sensors.temperature.value, 25.1);
+});
+
+test('throttled reading is shown live, then stored once the interval has passed', async () => {
+  const { svc, state } = setup();
+  await svc.apply(11, { temperature: 25 });
+  state.t += 1000;
+  assert.equal((await svc.apply(11, { temperature: 30 })).status, 'throttled');
+  assert.equal(state.broadcastLists[1][0].sensors.temperature.value, 30);
+  state.t += 1500;
+  assert.equal((await svc.apply(11, { temperature: 30 })).status, 'updated');
+  assert.equal(state.sensors[0].sensors.temperature.value, 30);
+});
+
+test('a repeated reading is not broadcast again', async () => {
+  const { svc, state } = setup();
+  await svc.apply(11, { temperature: 25 });
+  state.t += 500;
+  await svc.apply(11, { temperature: 25 });
+  assert.equal(state.broadcasts, 1);
+});
+
+test('a new smoke alarm is stored at once, inside the write interval', async () => {
+  const { svc, state } = setup();
+  await svc.apply(11, { smoke: 0, temperature: 25 });
+  state.t += 500;
+  assert.equal((await svc.apply(11, { smoke: 1 })).status, 'updated');
+  assert.equal(state.saves, 2);
+  assert.equal(state.notes[1].smokeAlarm, true);
+});

@@ -3,6 +3,7 @@ const SensorModel = require("../models/sensorModel");
 const { broadcastSensors } = require("../controllers/sseController");
 const { createNotification } = require("./notificationService");
 const { createSensorReadingService } = require("./sensorReadingService");
+const liveSensorValues = require("./liveSensorValues");
 
 function envNumber(name, fallback) {
   const raw = process.env[name];
@@ -15,6 +16,7 @@ module.exports = createSensorReadingService({
   saveSensor: (sensor) => SensorModel.saveOne(sensor),
   getThresholds: () => SensorModel.getThresholds(),
   broadcast: (list) => broadcastSensors(list),
+  live: liveSensorValues,
   notify: (sensor, changes, smokeAlarm) => {
     const name = sensor.name || sensor.id;
     return createNotification(

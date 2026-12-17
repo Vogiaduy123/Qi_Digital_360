@@ -650,21 +650,153 @@ async function refreshSensorsFromDb() {
   }
 }
 
-// Takes a fresh sensor list (from /api/sensors or the SSE "sensors" event) and redraws with it.
+// Takes a fresh sensor list (from /api/sensors or the SSE "sensors" event) and shows it.
+// When only readings changed, the drawn icons are updated in place, so an open label stays
+// open and shows the new values; anything else redraws the room's sensor hotspots.
 export function applySensorsData(list) {
   if (!Array.isArray(list)) return;
   sensorsData = list;
   const currentRoomId = env.getCurrentRoomId();
-  if (currentRoomId) addSensorHotspots(currentRoomId);
+  if (currentRoomId && !updateSensorHotspotsInPlace(currentRoomId)) addSensorHotspots(currentRoomId);
   updateSensorWidget();
   window.dispatchEvent(new CustomEvent('sensors:updated', { detail: { sensors: sensorsData } }));
+}
+
+// Sensors shown in a room (show ALL sensors in every room).
+function sensorsForRoom(roomId) {
+  const roomsData = env.getRoomsData ? env.getRoomsData() : {};
+  const validRoomIds = Object.keys(roomsData || {});
+  return sensorsData.filter(s => {
+    if (String(s.roomId) === String(roomId)) return true;
+    // Fallback: If sensor's assigned roomId no longer exists in the tour, show it in the first room
+    if (s.roomId && validRoomIds.length > 0 && !validRoomIds.includes(String(s.roomId))) {
+      return String(roomId) === String(validRoomIds[0]);
+    }
+    return false;
+  });
+}
+
+// Everything about the room's sensors that needs a redraw when it changes: all but the readings.
+function sensorLayoutKey(roomSensors) {
+  return JSON.stringify(roomSensors.map(s => [
+    s.id, s.type, s.name, s.position, s.iconUrl, s.sensors?.iconUrl, s.sensors?.grafanaUrl,
+    s.labelTilt, s.labelRotate, s.labelTurn, s.type === "camera" ? s.camera : null
+  ]));
+}
+
+// roomId -> { scene, key, items: [{ id, el, badge, tooltip }] } of the last addSensorHotspots
+const drawnSensorHotspots = new Map();
+
+function updateSensorHotspotsInPlace(roomId) {
+  const drawn = drawnSensorHotspots.get(String(roomId));
+  const roomSensors = sensorsForRoom(roomId);
+  if (!drawn || drawn.scene !== env.getScene(roomId) || drawn.key !== sensorLayoutKey(roomSensors)) return false;
+  if (drawn.items.some(item => !item.el.isConnected)) return false;
+  roomSensors.forEach((sensor, i) => {
+    const item = drawn.items[i];
+    if (sensor.type !== "camera") paintEnvSensor(sensor, item.el, item.badge, item.tooltip);
+  });
+  return true;
+}
+
+// Border, status badge, tooltip and click of an environment sensor icon from its readings.
+function paintEnvSensor(sensor, el, badgeEl, tooltip) {
+  // Border colour from the admin's rules on this sensor (window.SensorColors, /js/sensor-colors.js).
+  const border = window.SensorColors ? window.SensorColors.borderFor(sensor.sensors) : null;
+  el.classList.toggle("sensor-border-rule", !!border);
+  el.classList.toggle("sensor-border-blink", !!(border && border.blink));
+  if (border) el.style.setProperty("--sensor-border", border.color);
+  else el.style.removeProperty("--sensor-border");
+
+  const pm25StatusVal = Number(sensor.sensors?.pm25?.value ?? 0);
+  const smokeStatusVal = Number(sensor.sensors?.smoke?.value ?? 0);
+  badgeEl.classList.remove("online", "maintenance", "offline");
+  // smoke: 1 from on/off detectors, > 50 from concentration sensors (same limit as getSensorStatus)
+  if (smokeStatusVal === 1 || smokeStatusVal > 50 || pm25StatusVal > 150.4) badgeEl.classList.add("offline");
+  else if (pm25StatusVal > 55.4) badgeEl.classList.add("maintenance");
+  else badgeEl.classList.add("online");
+
+  const { html, grafana } = envTooltipHtml(sensor);
+  tooltip.classList.toggle("grafana-tooltip", grafana);
+  // Only when it changed: rewriting a Grafana iframe would reload it.
+  if (tooltip.dataset.html !== html) {
+    tooltip.innerHTML = html;
+    tooltip.dataset.html = html;
+  }
+
+  el.onclick = (event) => {
+    event.stopPropagation();
+    showSensorGrafana(sensor);
+  };
+}
+
+// Tooltip of an environment sensor: its readings, or its Grafana panel when it has one.
+function envTooltipHtml(sensor) {
+  const sData = sensor.sensors || sensor.data || {};
+  const getVal = (v) => {
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'object' && v.value !== undefined && v.value !== null) return v.value;
+    if (typeof v === 'number') return v;
+    if (typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v))) return Number(v);
+    return null;
+  };
+
+  const tempVal = getVal(sData.temperature ?? sData.temp);
+  const humVal = getVal(sData.humidity ?? sData.hum);
+  const pm25Val = getVal(sData.pm25 ?? sData.pm2_5);
+  const smokeVal = getVal(sData.smoke);
+
+  const tempText = tempVal !== null ? tempVal : "--";
+  const humidityText = humVal !== null ? humVal : "--";
+  const pm25Text = pm25Val !== null ? pm25Val : "--";
+  
+  let rawGrafanaUrl = (sensor.sensors?.grafanaUrl || sData.grafanaUrl || '').trim();
+  let grafanaUrl = '';
+  if (rawGrafanaUrl) {
+    if (rawGrafanaUrl.includes('<iframe') && rawGrafanaUrl.includes('src=')) {
+      const match = rawGrafanaUrl.match(/src=["']?([^"'\s>]+)["']?/i);
+      if (match && match[1]) {
+        grafanaUrl = match[1];
+      }
+    } else {
+      grafanaUrl = rawGrafanaUrl;
+    }
+    grafanaUrl = grafanaUrl.replace(/&amp;/g, '&');
+  }
+
+  if (grafanaUrl) {
+    return { grafana: true, html: `
+      <div class="sensor-tooltip-title" style="margin-bottom: 8px;">📊 Biểu đồ: ${sensor.name || "Cảm biến"}</div>
+      <iframe src="${grafanaUrl}" style="width: 100%; height: 220px; border: none; border-radius: 6px; background: #181b1f;"></iframe>
+    ` };
+  } else {
+    let linesHtml = '';
+    if (tempText !== "--") linesHtml += `<div class="sensor-tooltip-line">Nhiệt độ: ${tempText}°C</div>`;
+    if (humidityText !== "--") linesHtml += `<div class="sensor-tooltip-line">Độ ẩm: ${humidityText}%</div>`;
+    if (pm25Text !== "--") linesHtml += `<div class="sensor-tooltip-line">PM2.5: ${pm25Text} µg/m³</div>`;
+    if (smokeVal !== null) {
+      const smokeText = smokeVal === 0 ? "Bình thường" : smokeVal === 1 ? "⚠️ Phát hiện khói" : smokeVal;
+      linesHtml += `<div class="sensor-tooltip-line">Khói: ${smokeText}</div>`;
+    }
+    if (!linesHtml) {
+      linesHtml = `
+        <div class="sensor-tooltip-line">Nhiệt độ: --°C</div>
+        <div class="sensor-tooltip-line">Độ ẩm: --%</div>
+      `;
+    }
+
+    return { grafana: false, html: `
+      <div class="sensor-tooltip-title">🌡️ ${sensor.name || "Cảm biến"}</div>
+      ${linesHtml}
+    ` };
+  }
 }
 
 // Add sensor hotspots to room (show ALL sensors in every room)
 export function addSensorHotspots(roomId) {
   const scene = env.getScene(roomId);
   if (!scene) return;
-  
+
   const container = scene.hotspotContainer();
 
   // Close the labels of the previous draw: an open label holds the old tooltip, and its
@@ -684,17 +816,9 @@ export function addSensorHotspots(roomId) {
     });
   } catch {}
 
-  const roomsData = env.getRoomsData ? env.getRoomsData() : {};
-  const validRoomIds = Object.keys(roomsData || {});
-
-  const roomSensors = sensorsData.filter(s => {
-    if (String(s.roomId) === String(roomId)) return true;
-    // Fallback: If sensor's assigned roomId no longer exists in the tour, show it in the first room
-    if (s.roomId && validRoomIds.length > 0 && !validRoomIds.includes(String(s.roomId))) {
-      return String(roomId) === String(validRoomIds[0]);
-    }
-    return false;
-  });
+  const roomSensors = sensorsForRoom(roomId);
+  const drawnItems = [];
+  drawnSensorHotspots.set(String(roomId), { scene, key: sensorLayoutKey(roomSensors), items: drawnItems });
   if (!roomSensors.length) return;
 
   roomSensors.forEach(sensor => {
@@ -715,14 +839,6 @@ export function addSensorHotspots(roomId) {
 
     el.className = hotspotClass;
     el.setAttribute("aria-label", sensor.name || (isCamera ? "Camera" : "Cảm biến"));
-
-    // Border colour from the admin's rules on this sensor (window.SensorColors, /js/sensor-colors.js).
-    const border = !isCamera && window.SensorColors ? window.SensorColors.borderFor(sensor.sensors) : null;
-    if (border) {
-      el.classList.add("sensor-border-rule");
-      el.style.setProperty("--sensor-border", border.color);
-      if (border.blink) el.classList.add("sensor-border-blink");
-    }
 
     const iconEl = document.createElement("span");
     iconEl.className = "sensor-hotspot-icon";
@@ -760,13 +876,6 @@ export function addSensorHotspots(roomId) {
       if (cameraStatus === "online") badgeEl.classList.add("online");
       else if (cameraStatus === "maintenance") badgeEl.classList.add("maintenance");
       else badgeEl.classList.add("offline");
-    } else {
-      const pm25StatusVal = Number(sensor.sensors?.pm25?.value ?? 0);
-      const smokeStatusVal = Number(sensor.sensors?.smoke?.value ?? 0);
-      // smoke: 1 from on/off detectors, > 50 from concentration sensors (same limit as getSensorStatus)
-      if (smokeStatusVal === 1 || smokeStatusVal > 50 || pm25StatusVal > 150.4) badgeEl.classList.add("offline");
-      else if (pm25StatusVal > 55.4) badgeEl.classList.add("maintenance");
-      else badgeEl.classList.add("online");
     }
     el.appendChild(badgeEl);
 
@@ -790,70 +899,7 @@ export function addSensorHotspots(roomId) {
         showCameraPreview(sensor);
       };
     } else {
-      const sData = sensor.sensors || sensor.data || {};
-      const getVal = (v) => {
-        if (v === null || v === undefined) return null;
-        if (typeof v === 'object' && v.value !== undefined && v.value !== null) return v.value;
-        if (typeof v === 'number') return v;
-        if (typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v))) return Number(v);
-        return null;
-      };
-
-      const tempVal = getVal(sData.temperature ?? sData.temp);
-      const humVal = getVal(sData.humidity ?? sData.hum);
-      const pm25Val = getVal(sData.pm25 ?? sData.pm2_5);
-      const smokeVal = getVal(sData.smoke);
-
-      const tempText = tempVal !== null ? tempVal : "--";
-      const humidityText = humVal !== null ? humVal : "--";
-      const pm25Text = pm25Val !== null ? pm25Val : "--";
-      
-      let rawGrafanaUrl = (sensor.sensors?.grafanaUrl || sData.grafanaUrl || '').trim();
-      let grafanaUrl = '';
-      if (rawGrafanaUrl) {
-        if (rawGrafanaUrl.includes('<iframe') && rawGrafanaUrl.includes('src=')) {
-          const match = rawGrafanaUrl.match(/src=["']?([^"'\s>]+)["']?/i);
-          if (match && match[1]) {
-            grafanaUrl = match[1];
-          }
-        } else {
-          grafanaUrl = rawGrafanaUrl;
-        }
-        grafanaUrl = grafanaUrl.replace(/&amp;/g, '&');
-      }
-
-      if (grafanaUrl) {
-        tooltip.classList.add("grafana-tooltip");
-        tooltip.innerHTML = `
-          <div class="sensor-tooltip-title" style="margin-bottom: 8px;">📊 Biểu đồ: ${sensor.name || "Cảm biến"}</div>
-          <iframe src="${grafanaUrl}" style="width: 100%; height: 220px; border: none; border-radius: 6px; background: #181b1f;"></iframe>
-        `;
-      } else {
-        let linesHtml = '';
-        if (tempText !== "--") linesHtml += `<div class="sensor-tooltip-line">Nhiệt độ: ${tempText}°C</div>`;
-        if (humidityText !== "--") linesHtml += `<div class="sensor-tooltip-line">Độ ẩm: ${humidityText}%</div>`;
-        if (pm25Text !== "--") linesHtml += `<div class="sensor-tooltip-line">PM2.5: ${pm25Text} µg/m³</div>`;
-        if (smokeVal !== null) {
-          const smokeText = smokeVal === 0 ? "Bình thường" : smokeVal === 1 ? "⚠️ Phát hiện khói" : smokeVal;
-          linesHtml += `<div class="sensor-tooltip-line">Khói: ${smokeText}</div>`;
-        }
-        if (!linesHtml) {
-          linesHtml = `
-            <div class="sensor-tooltip-line">Nhiệt độ: --°C</div>
-            <div class="sensor-tooltip-line">Độ ẩm: --%</div>
-          `;
-        }
-
-        tooltip.innerHTML = `
-          <div class="sensor-tooltip-title">🌡️ ${sensor.name || "Cảm biến"}</div>
-          ${linesHtml}
-        `;
-      }
-
-      el.onclick = (event) => {
-        event.stopPropagation();
-        showSensorGrafana(sensor);
-      };
+      paintEnvSensor(sensor, el, badgeEl, tooltip);
     }
 
     el.appendChild(tooltip);
@@ -863,5 +909,6 @@ export function addSensorHotspots(roomId) {
       pitch: degToRad(-pitch)
     });
     labelHandles.push(attachSensorLabel(container, el, sensor, yaw, pitch));
+    drawnItems.push({ id: sensor.id, el, badge: badgeEl, tooltip });
   });
 }
