@@ -44,18 +44,25 @@ const defaultOrigins = [
   "http://localhost:5000",  // Express alt port
 ];
 
-const allowedSet = new Set([...defaultOrigins, ...ALLOWED_ORIGINS]);
+// Render gives the service's public URL in RENDER_EXTERNAL_URL.
+const allowedSet = new Set([...defaultOrigins, ...ALLOWED_ORIGINS, process.env.RENDER_EXTERNAL_URL].filter(Boolean));
 
-app.use(cors({
-  origin: (origin, callback) => {
-    // Cho phép request không có origin (mobile app, curl, Postman)
-    if (!origin) return callback(null, true);
-    if (allowedSet.has(origin)) return callback(null, true);
-    callback(new Error(`CORS: Origin '${origin}' không được phép`));
-  },
-  credentials: true,
-  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"]
+app.use(cors((req, callback) => {
+  const origin = req.header("Origin");
+  // Same origin is always allowed: Vite's <script crossorigin> / <link crossorigin> send an
+  // Origin header for the page's own /assets files. Without one: mobile app, curl, Postman.
+  const sameOrigin = origin === `${req.protocol}://${req.get("host")}`;
+  if (origin && !sameOrigin && !allowedSet.has(origin)) {
+    const err = new Error(`CORS: Origin '${origin}' không được phép`);
+    err.status = 403;
+    return callback(err);
+  }
+  callback(null, {
+    origin: true,
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"]
+  });
 }));
 
 app.use(express.json());
