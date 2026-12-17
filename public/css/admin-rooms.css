@@ -1523,3 +1523,8 @@ body.lt-peeking .admin-viewer-hotspots .pnlm-hotspot-base > span { visibility: h
   color: #92400e;
   background: rgba(251, 191, 36, 0.15);
 }
+
+/* Preview circle of the sensor border colour rules ("🎨 Màu viền theo số liệu"). */
+#crPreview.sensor-border-blink { animation: cr-preview-blink 0.9s ease-in-out infinite; }
+@keyframes cr-preview-blink { 50% { border-color: #ffffff; } }
+@media (prefers-reduced-motion: reduce) { #crPreview.sensor-border-blink { animation: none; } }

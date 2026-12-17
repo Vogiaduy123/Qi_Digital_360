@@ -4466,6 +4466,7 @@
           if (sensor.sensors?.grafanaUrl) {
             document.getElementById('sensorGrafanaUrl').value = sensor.sensors.grafanaUrl;
           }
+          sensorColorRules.load(sensor.sensors);
 
           const iconUrl = sensor.iconUrl || sensor.sensors?.iconUrl || '';
           if (sensorIconUrlInput) sensorIconUrlInput.value = iconUrl;
@@ -4477,6 +4478,82 @@
         }
       }
     };
+
+    // "🎨 Màu viền theo số liệu": per-sensor border colour rules, saved as sensor.sensors.colorRules.
+    const sensorColorRules = (function () {
+      const SC = window.SensorColors;
+      const $ = (id) => document.getElementById(id);
+      const enabledEl = $('crEnabled');
+      if (!SC || !enabledEl) return { load() {}, setReadings() {}, read: () => ({ rules: null }) };
+      let readings = {};
+
+      function fill(rules) {
+        const r = SC.normalizeRules({ ...(rules || {}), enabled: true });
+        r.temperature.steps.forEach((s, i) => { $('crTempStep' + i).value = s; });
+        r.temperature.colors.forEach((c, i) => { $('crTempColor' + i).value = c; });
+        $('crSmokeAlarmAt').value = r.smoke.alarmAt;
+        $('crSmokeAlarmColor').value = r.smoke.alarmColor;
+        $('crSmokeNormalColor').value = r.smoke.normalColor;
+        $('crSmokeBlink').checked = r.smoke.blink;
+      }
+
+      // Rules from the form, with an error message when the thresholds are not usable.
+      function read() {
+        const steps = [0, 1, 2, 3].map((i) => $('crTempStep' + i).value.trim());
+        const nums = steps.map(Number);
+        const alarmRaw = $('crSmokeAlarmAt').value.trim();
+        const rules = {
+          enabled: enabledEl.checked,
+          temperature: { steps: nums, colors: [0, 1, 2, 3, 4].map((i) => $('crTempColor' + i).value) },
+          smoke: {
+            alarmAt: Number(alarmRaw),
+            alarmColor: $('crSmokeAlarmColor').value,
+            normalColor: $('crSmokeNormalColor').value,
+            blink: $('crSmokeBlink').checked
+          }
+        };
+        let error = null;
+        if (steps.some((s) => s === '') || nums.some((n) => !Number.isFinite(n))) error = 'Nhập đủ 4 ngưỡng nhiệt độ.';
+        else if (nums.some((n, i) => i > 0 && n <= nums[i - 1])) error = 'Các ngưỡng nhiệt độ phải tăng dần.';
+        else if (alarmRaw === '' || !Number.isFinite(rules.smoke.alarmAt)) error = 'Nhập ngưỡng báo khói.';
+        return { rules, error };
+      }
+
+      function update() {
+        const on = enabledEl.checked;
+        $('crBody').style.display = on ? 'block' : 'none';
+        $('crHint').textContent = on
+          ? 'Vòng tròn bên phải: màu viền với số liệu hiện tại.'
+          : 'Tắt: icon giữ viền trắng mặc định.';
+        const { rules, error } = read();
+        const errEl = $('crError');
+        errEl.style.display = on && error ? 'block' : 'none';
+        errEl.textContent = error || '';
+        const border = on && !error ? SC.borderFor({ ...readings, colorRules: rules }) : null;
+        const preview = $('crPreview');
+        preview.style.borderColor = border ? border.color : '#ffffff';
+        preview.classList.toggle('sensor-border-blink', !!(border && border.blink));
+        preview.title = border
+          ? `Màu viền hiện tại (${border.reason === 'smoke' ? 'theo khói' : 'theo nhiệt độ'})`
+          : (on && !error ? 'Chưa có số liệu nhiệt độ / khói' : 'Viền mặc định');
+      }
+
+      $('sensorColorRules').addEventListener('input', update);
+      $('sensorColorRules').addEventListener('change', update);
+
+      return {
+        // sensorData is sensor.sensors (or {} for a new sensor).
+        load(sensorData) {
+          const raw = sensorData && sensorData.colorRules;
+          enabledEl.checked = !!(raw && raw.enabled !== false);
+          fill(raw || SC.DEFAULT_RULES);
+          readings = sensorData || {};
+          update();
+        },
+        read
+      };
+    })();
+    sensorColorRules.load({});
 
     function closeSensorModal() {
       sensorModal.classList.remove('active');
@@ -4499,6 +4576,7 @@
       resetCameraDiagnostics();
       setCameraConnectionStatus('', '#7f8c8d');
       toggleSensorFields(); // Reset to show environment fields
+      sensorColorRules.load({});
     }
 
     sensorForm.addEventListener('submit', async (e) => {
@@ -4533,6 +4611,12 @@
         ...sensorLabelTilt.get()
       };
 
+      const colorRules = sensorType === 'environment' ? sensorColorRules.read() : null;
+      if (colorRules && colorRules.rules.enabled && colorRules.error) {
+        alert('Màu viền theo số liệu: ' + colorRules.error);
+        return;
+      }
+
       const selectedDbVal = document.getElementById('dbSensorSelect')?.value;
       const currentDbSensorId = selectedDbVal ? Number(selectedDbVal) : null;
 
@@ -4556,6 +4640,12 @@
           ...existingSensors,
           ...(grafanaUrl ? { grafanaUrl } : {})
         };
+        if (colorRules.rules.enabled) {
+          sensorData.sensors.colorRules = colorRules.rules;
+        } else if (existingSensors.colorRules) {
+          // Keep the thresholds the admin set, switched off.
+          sensorData.sensors.colorRules = { ...existingSensors.colorRules, enabled: false };
+        }
       } else if (sensorType === 'camera') {
         const streamInput = (document.getElementById('cameraStreamUrl')?.value || '').trim();
         const editingCam = (editingSensorIndex !== null ? roomSensors[editingSensorIndex]?.camera : null) || dbSensor?.camera;
@@ -4671,6 +4761,7 @@
           if (pm !== undefined && pm !== null) parts.push(`🌫️ PM2.5: <strong>${pm} µg/m³</strong>`);
 
           document.getElementById('sensorGrafanaUrl').value = sensor.sensors?.grafanaUrl || '';
+          sensorColorRules.load(sensor.sensors);
 
           telemetryInfo.innerHTML = parts.length > 0
             ? parts.join('<br>') + `<div style="font-size:11px;color:#64748b;margin-top:6px;">⏰ Lần cập nhật cuối: ${sensor.lastUpdate ? new Date(sensor.lastUpdate).toLocaleString('vi-VN') : 'Mới khởi tạo'}</div>`
