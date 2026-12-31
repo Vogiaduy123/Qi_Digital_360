@@ -284,7 +284,9 @@ class SensorController {
       if (result.status === "updated") {
         return res.json({ success: true, updated: true, changes: result.changes });
       }
-      const message = result.status === "throttled" ? "Throttled: too soon after the last write" : "No significant threshold change";
+      const message = result.status === "throttled" ? "Throttled: too soon after the last write"
+        : result.status === "live_only" ? "Shown live only: SENSOR_STORE_READINGS=false on this server"
+        : "No significant threshold change";
       res.json({ success: true, updated: false, message });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });

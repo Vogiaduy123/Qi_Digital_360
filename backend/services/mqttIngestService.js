@@ -1,4 +1,5 @@
 // Subscribes to the device topics in MQTT_SENSOR_TOPICS and feeds each reading to the shared sensor service.
+const os = require("os");
 const mqtt = require("mqtt");
 const { parsePayload, parseTopicMap, pickFields } = require("./telemetryParser");
 const sensorReadings = require("./sensorReadings");
@@ -26,12 +27,13 @@ function startMqttIngest() {
   const client = mqtt.connect(url, {
     username: process.env.MQTT_USERNAME || undefined,
     password: process.env.MQTT_PASSWORD || undefined,
-    clientId: `qi-backend-${process.pid}`,
+    // Unique per machine: a cloud broker drops the older of two clients with one id.
+    clientId: `qi-backend-${os.hostname()}-${process.pid}`.slice(0, 64),
     reconnectPeriod: 5000
   });
 
   client.on("connect", () => {
-    console.log(`📡 [MQTT] Connected to ${url}, subscribing ${topics.join(", ")}`);
+    console.log(`📡 [MQTT] Connected to ${url.replace(/\/\/[^@/]*@/, "//")}, subscribing ${topics.join(", ")}`);
     client.subscribe(topics, { qos: 0 }, (err, granted) => {
       if (err) return warn("subscribe", `Subscribe failed: ${err.message}`);
       const refused = (granted || []).filter((g) => g.qos === 128).map((g) => g.topic);

@@ -18,11 +18,13 @@ const CHANGE_TEXT = {
  *   minWriteIntervalMs per sensor; a new smoke alarm is written at once.
  * - Notifications: per-sensor cooldown; a new smoke alarm always notifies.
  * Values are stored in sensor.sensors.<field>.value, as db.saveSensor and the viewer expect.
+ * With store = false (a second server reading the same devices) readings are only shown live:
+ * no database write and no notification, so they are not stored twice.
  * Caches hold only sensors that exist, so memory stays bounded by the sensor list.
  */
 function createSensorReadingService({
   getSensors, saveSensor, getThresholds, broadcast, notify,
-  live = createLiveSensorValues(),
+  live = createLiveSensorValues(), store = true,
   now = Date.now, notifyCooldownMs = 5 * 60 * 1000, minWriteIntervalMs = 2000,
   thresholdsTtlMs = 30 * 1000
 }) {
@@ -89,10 +91,11 @@ function createSensorReadingService({
     const lastWrite = lastWriteAt.get(sId);
     const throttled = !smokeAlarm && lastWrite !== undefined && t - lastWrite < minWriteIntervalMs;
 
-    if (changes.length === 0 || throttled) {
+    if (!store || changes.length === 0 || throttled) {
       // Not stored now, but shown now.
       if (liveChanged) await broadcast(live.overlayAll(sensors));
-      return { status: throttled ? 'throttled' : 'unchanged', live: liveChanged };
+      const status = !store ? 'live_only' : throttled ? 'throttled' : 'unchanged';
+      return { status, live: liveChanged };
     }
 
     // Write only this sensor, then broadcast the list already in hand (no second read).

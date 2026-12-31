@@ -137,3 +137,20 @@ test('a new smoke alarm is stored at once, inside the write interval', async () 
   assert.equal(state.saves, 2);
   assert.equal(state.notes[1].smokeAlarm, true);
 });
+
+test('store = false shows readings live without writing or notifying', async () => {
+  const state = { sensors: [{ id: 11, name: 'A', sensors: {} }], saves: 0, lists: [], notes: 0 };
+  const svc = createSensorReadingService({
+    getSensors: async () => state.sensors,
+    saveSensor: async () => { state.saves++; },
+    getThresholds: async () => ({ temperature: 0.1 }),
+    broadcast: async (list) => { state.lists.push(list); },
+    notify: async () => { state.notes++; },
+    store: false
+  });
+  const r = await svc.apply(11, { temperature: 30, smoke: 1 });
+  assert.equal(r.status, 'live_only');
+  assert.equal(state.saves, 0);
+  assert.equal(state.notes, 0);
+  assert.equal(state.lists[0][0].sensors.temperature.value, 30);
+});

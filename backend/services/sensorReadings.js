@@ -27,5 +27,7 @@ module.exports = createSensorReadingService({
     );
   },
   notifyCooldownMs: envNumber("SENSOR_NOTIFY_COOLDOWN_MS", 5 * 60 * 1000),
-  minWriteIntervalMs: envNumber("SENSOR_MIN_WRITE_INTERVAL_MS", 5000)
+  minWriteIntervalMs: envNumber("SENSOR_MIN_WRITE_INTERVAL_MS", 5000),
+  // "false" on a server that only shows readings while another one (e.g. Render) stores them.
+  store: String(process.env.SENSOR_STORE_READINGS || "").trim().toLowerCase() !== "false"
 });
