@@ -17,6 +17,8 @@ Copy-Item "$src\acl-devices.txt", "$src\acl-backend.txt" $data -Force
 icacls "$data\passwords.txt" /grant '*S-1-5-18:R' '*S-1-5-32-544:F' | Out-Null
 if ((Test-Path $conf) -and -not (Test-Path "$conf.orig")) { Copy-Item $conf "$conf.orig" }
 Copy-Item "$src\mosquitto.conf" $conf -Force
+# mosquitto.conf includes conf.d (bridges); Mosquitto will not start if the folder is missing.
+New-Item -ItemType Directory -Force "$data\conf.d" | Out-Null
 
 if (-not (Get-NetFirewallRule -DisplayName 'Mosquitto MQTT 1883 (IoT LAN)' -ErrorAction SilentlyContinue)) {
   New-NetFirewallRule -DisplayName 'Mosquitto MQTT 1883 (IoT LAN)' -Direction Inbound -Protocol TCP -LocalPort 1883 -RemoteAddress 192.168.137.0/24 -Action Allow | Out-Null

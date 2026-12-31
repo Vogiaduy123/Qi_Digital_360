@@ -1,0 +1,21 @@
+# Mosquitto bridge: local device topic -> HiveMQ Cloud, over TLS (install-bridge.ps1 fills the
+# {{...}} values and writes the result to C:\ProgramData\mosquitto\conf.d\bridge-hivemq.conf).
+# The ZLAN cannot do TLS or passwords, so it keeps talking to this broker on the LAN; this
+# bridge forwards its topic to the cloud, where the online server (Render) subscribes.
+connection hivemq-cloud
+address {{HOST}}:8883
+bridge_protocol_version mqttv311
+# Public roots HiveMQ Cloud may chain to (Let's Encrypt, Amazon via Starfield, DigiCert).
+bridge_cafile C:/ProgramData/mosquitto/certs/cloud-roots.pem
+bridge_insecure false
+remote_clientid qi-edge-{{SITE}}
+remote_username {{USERNAME}}
+remote_password {{PASSWORD}}
+cleansession true
+try_private false
+notifications false
+keepalive_interval 60
+# The first TLS connect after a (re)start may drop before CONNACK; the retry connects.
+restart_timeout 2 30
+# Out only: local "mqttsub" is published as "qi/{{SITE}}/mqttsub" on the cloud broker.
+topic mqttsub out 1 "" qi/{{SITE}}/
